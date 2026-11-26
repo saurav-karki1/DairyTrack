@@ -1,0 +1,223 @@
+{% extends "accounts/base_auth.html" %}
+
+{% block title %}Cooperative Registration | DairyTrack{% endblock %}
+
+{% block body_class %}auth-page--register{% endblock %}
+
+{% block auth_content %}
+<header class="auth-header">
+    <div class="mobile-brand" aria-hidden="true">
+        <span class="mobile-brand-mark">DT</span>
+        <span class="mobile-brand-name">DairyTrack</span>
+    </div>
+    <h2>Cooperative Registration</h2>
+    <p>Register your dairy cooperative and create its initial administrator account.</p>
+</header>
+
+<div id="form-feedback" class="alert" role="alert" aria-live="polite" hidden>
+    <div class="alert-content">
+        <strong class="alert-title" id="feedback-title"></strong>
+        <p class="alert-message" id="feedback-message"></p>
+    </div>
+</div>
+
+<!-- Frontend UI only: backend cooperative registration will be connected in a later stage. -->
+<form id="register-form" class="auth-form" method="post" action="{% url 'register' %}" novalidate>
+    {% csrf_token %}
+
+    <fieldset class="form-section">
+        <legend>Cooperative Information</legend>
+
+        <div class="form-grid">
+            <div class="form-group form-group--full">
+                <label for="coop-name">Cooperative Name <span class="required-mark" aria-hidden="true">*</span></label>
+                <input
+                    type="text"
+                    id="coop-name"
+                    name="cooperative_name"
+                    placeholder="e.g. Shree Janakalyan Dugdha Utpadak Sahakari"
+                    required
+                    aria-describedby="coop-name-error"
+                >
+                <p class="field-error" id="coop-name-error" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="coop-reg-number">Registration Number <span class="optional-label">(Optional)</span></label>
+                <input
+                    type="text"
+                    id="coop-reg-number"
+                    name="registration_number"
+                    placeholder="e.g. REG-2081-045"
+                    aria-describedby="coop-reg-number-error"
+                >
+                <p class="field-error" id="coop-reg-number-error" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="coop-contact">Contact Number <span class="required-mark" aria-hidden="true">*</span></label>
+                <input
+                    type="tel"
+                    id="coop-contact"
+                    name="contact_number"
+                    placeholder="e.g. 9841234567"
+                    required
+                    aria-describedby="coop-contact-error"
+                >
+                <p class="field-error" id="coop-contact-error" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group form-group--full">
+                <label for="coop-address">Address <span class="required-mark" aria-hidden="true">*</span></label>
+                <input
+                    type="text"
+                    id="coop-address"
+                    name="address"
+                    placeholder="e.g. Ward 4, Panchkhal, Kavrepalanchok"
+                    required
+                    aria-describedby="coop-address-error"
+                >
+                <p class="field-error" id="coop-address-error" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group form-group--full">
+                <label for="coop-email">Cooperative Email Address <span class="required-mark" aria-hidden="true">*</span></label>
+                <input
+                    type="email"
+                    id="coop-email"
+                    name="cooperative_email"
+                    placeholder="e.g. info@janakalyandairy.org.np"
+                    required
+                    aria-describedby="coop-email-error"
+                >
+                <p class="field-error" id="coop-email-error" aria-live="polite"></p>
+            </div>
+        </div>
+    </fieldset>
+
+    <fieldset class="form-section">
+        <legend>Initial Administrator Information</legend>
+
+        <div class="form-grid">
+            <div class="form-group form-group--full">
+                <label for="admin-full-name">Full Name <span class="required-mark" aria-hidden="true">*</span></label>
+                <input
+                    type="text"
+                    id="admin-full-name"
+                    name="admin_full_name"
+                    autocomplete="name"
+                    placeholder="e.g. Ram Bahadur Thapa"
+                    required
+                    aria-describedby="admin-full-name-error"
+                >
+                <p class="field-error" id="admin-full-name-error" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="admin-username">Username <span class="required-mark" aria-hidden="true">*</span></label>
+                <input
+                    type="text"
+                    id="admin-username"
+                    name="admin_username"
+                    autocomplete="username"
+                    placeholder="e.g. ram_admin"
+                    required
+                    aria-describedby="admin-username-error"
+                >
+                <p class="field-error" id="admin-username-error" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="admin-email">Email Address <span class="required-mark" aria-hidden="true">*</span></label>
+                <input
+                    type="email"
+                    id="admin-email"
+                    name="admin_email"
+                    autocomplete="email"
+                    placeholder="e.g. ram@janakalyandairy.org.np"
+                    required
+                    aria-describedby="admin-email-error"
+                >
+                <p class="field-error" id="admin-email-error" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="admin-password">Password <span class="required-mark" aria-hidden="true">*</span></label>
+                <div class="password-wrapper">
+                    <input
+                        type="password"
+                        id="admin-password"
+                        name="password"
+                        autocomplete="new-password"
+                        placeholder="Minimum 8 characters"
+                        required
+                        aria-describedby="admin-password-error"
+                    >
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-password-toggle
+                        data-target="admin-password"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                    >
+                        <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94"/>
+                            <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.49"/>
+                            <line x1="1" y1="1" x2="23" y2="23"/>
+                        </svg>
+                    </button>
+                </div>
+                <p class="field-error" id="admin-password-error" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group">
+                <label for="admin-confirm-password">Confirm Password <span class="required-mark" aria-hidden="true">*</span></label>
+                <div class="password-wrapper">
+                    <input
+                        type="password"
+                        id="admin-confirm-password"
+                        name="confirm_password"
+                        autocomplete="new-password"
+                        placeholder="Re-enter password"
+                        required
+                        aria-describedby="admin-confirm-password-error"
+                    >
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-password-toggle
+                        data-target="admin-confirm-password"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                    >
+                        <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94"/>
+                            <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.49"/>
+                            <line x1="1" y1="1" x2="23" y2="23"/>
+                        </svg>
+                    </button>
+                </div>
+                <p class="field-error" id="admin-confirm-password-error" aria-live="polite"></p>
+            </div>
+        </div>
+    </fieldset>
+
+    <button type="submit" class="btn btn-primary btn-block">
+        <span>Register Cooperative</span>
+    </button>
+</form>
+
+<footer class="auth-footer">
+    <p>Already have a cooperative account? <a href="{% url 'login' %}">Back to Login</a></p>
+</footer>
+{% endblock %}
+

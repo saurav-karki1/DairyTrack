@@ -11,21 +11,31 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 - [x] Initialize Git repository on `main` branch
 - [x] Confirm technology stack (Python, Django, MySQL, `mysqlclient`, HTML/CSS/JS, parameterized raw SQL)
 - [x] Approve multi-tenant (multi-cooperative) architecture with strict server-side data isolation
-- [x] Approve common authentication system (username/email login, role-based dashboard redirect, transactional cooperative registration)
+- [x] Confirm single-administrator-per-cooperative authentication model (one login page, one cooperative registration page, no employee/farmer logins)
 - [x] Approve single common milk product for pricing (cow/buffalo-specific pricing not required) and both rate-chart & formula pricing methods
 - [x] Approve manually initiated quality testing with flexible intervals
 - [x] Create and synchronize project documentation (`README.md`, `AGENTS.md`, `docs/PLAN.md`, `docs/SPEC.md`, `docs/TASKS.md`, `docs/DATABASE.md`, `docs/CHANGELOG.md`)
 
 ---
 
+## Stage 4A: Authentication UI — Frontend Only *(Completed)*
+- [x] Create `accounts/views.py` and `accounts/urls.py` with frontend-only template routes (`/login/`, `/register/`, and `/` redirect)
+- [x] Configure `TEMPLATES['DIRS']`, `STATICFILES_DIRS`, and root URL routing in `config/settings.py` and `config/urls.py`
+- [x] Build shared authentication base template (`templates/accounts/base_auth.html`) with DairyTrack branding
+- [x] Build Login page (`templates/accounts/login.html`) with Username/Email, Password + visibility toggle, Remember Me checkbox (UI only), registration link, and error/status areas
+- [x] Build Cooperative Registration page (`templates/accounts/register.html`) with Cooperative Info, Initial Administrator Info, password visibility toggles, and login link
+- [x] Build responsive stylesheet (`static/css/auth.css`) and Vanilla JS client-side validation (`static/js/auth.js`) without fake auth/registration success messages
+- [x] Verify `python manage.py check` and template rendering
+
+---
+
 ## Stage 2: Remaining Design Tasks *(PENDING)*
-- [ ] **RBAC Design:** Define detailed permission matrix for `Administrator`, `Milk Collection Operator`, and `Accountant`
 - [ ] **Quality Testing Design:** Clarify exact laboratory inputs (`Fat`, `SNF`, lactometer reading), calculation method, and test validity / pricing-period boundary rules
 - [ ] **Pricing Schema Design:** Finalize data structures for both rate-chart and mathematical-formula pricing configurations
-- [ ] **Authentication Schema Strategy:** Confirm how `users` integrates with Django's `auth_user` to support username/email login and 1-to-1 cooperative membership
+- [ ] **Authentication Schema Strategy:** Confirm how cooperative Administrator accounts link to Django's `auth_user` (supporting username/email login and 1-to-1 cooperative membership) and how non-login employee records are stored
 - [ ] **Collection & Payment Rules:** Confirm duplicate-collection handling and payment-to-collection settlement linking
 - [ ] **Database Design:** Finalize multi-tenant ERD, table columns, keys, constraints, and indexes in `docs/DATABASE.md`
-- [ ] **UI Planning:** Design page wireframes and role-based navigation flows (login, cooperative registration, dashboards, modules)
+- [ ] **UI Planning:** Design page layouts and navigation flows for the administrator dashboard and core cooperative modules
 
 ---
 
@@ -38,17 +48,17 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 
 ---
 
-## Stage 4: Authentication, Cooperative Onboarding & Foundation *(PENDING)*
-- [ ] Implement common login view (username or email + password) and role-based dashboard redirection
-- [ ] Implement common cooperative registration view using an atomic database transaction (cooperative + initial Administrator)
-- [ ] Implement logout, password change, and user activation/deactivation
-- [ ] Implement Administrator employee-management module (scoped to cooperative)
-- [ ] Implement server-side tenant isolation and RBAC enforcement helpers/decorators
-- [ ] Build base HTML5/CSS3/JS templates and responsive navigation
+## Stage 4B: Backend Authentication & Application Foundation *(PENDING)*
+- [ ] Implement backend login verification (username or email + password) using Django authentication and sessions
+- [ ] Implement backend cooperative registration using an atomic database transaction (cooperative + initial Administrator)
+- [ ] Implement logout, password change, and redirect to the administrator dashboard
+- [ ] Implement server-side tenant isolation (`cooperative_id`) helpers/decorators
+- [ ] Build base HTML5/CSS3/JS administrator dashboard layout and navigation
 
 ---
 
 ## Stage 5: Core Cooperative Modules *(PENDING)*
+- [ ] Implement Employee Management (cooperative-scoped non-login staff records)
 - [ ] Implement Farmer Management (cooperative-scoped registration, unique farmer ID, status, profile, history)
 - [ ] Implement Quality Testing Management (manual test entry, flexible intervals, historical retention, pricing-period linkage)
 - [ ] Implement Milk Pricing & Rate Management (configurable rate-chart and formula rules, historical preservation)
@@ -59,7 +69,7 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 ---
 
 ## Stage 6: Dashboard & Reporting *(PENDING)*
-- [ ] Implement tenant-isolated, role-appropriate Dashboards
+- [ ] Implement tenant-isolated Administrator Dashboard
 - [ ] Implement Collection Reports (daily, morning/evening sessions, farmer-wise, custom date range)
 - [ ] Implement Quality Testing Reports
 - [ ] Implement Farmer Payment Statements, Outstanding Balance Reports, and Financial Summaries
@@ -68,10 +78,10 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 ---
 
 ## Stage 7: Testing, Tenant Isolation & Refinement *(PENDING)*
-- [ ] Test all CRUD workflows and calculations across all three roles
+- [ ] Test all CRUD workflows and calculations from the cooperative administrator dashboard
 - [ ] Verify strict multi-tenant isolation (ensure zero cross-cooperative data leakage)
 - [ ] Verify transactional registration, two-decimal NPR accuracy, and partial payment math
-- [ ] Perform security testing (SQL injection prevention, CSRF, session/password security, authorization checks)
+- [ ] Perform security testing (SQL injection prevention, CSRF, session/password security, tenant authorization checks)
 - [ ] Fix bugs and refine responsive UI/UX
 
 ---

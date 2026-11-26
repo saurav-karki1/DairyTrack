@@ -9,38 +9,41 @@ The system replaces paper registers and manual calculations for farmer registrat
 ## 2. Project Objectives
 
 - **Support Multiple Independent Cooperatives:** Enable cooperative onboarding via a single registration flow while guaranteeing strict tenant isolation across all data and operations.
-- **Provide Unified, Secure Authentication:** Offer one common login system (username or email + password), role-based dashboard redirection, password management, and cooperative-scoped employee management.
+- **Provide Simple, Unified Authentication:** Offer a single-administrator-per-cooperative login (username or email + password) and cooperative registration flow, avoiding unnecessary multi-role login complexity while keeping cooperative data isolated.
 - **Digitize Core Dairy Workflows:** Automate farmer records, morning/evening collection entries, automatic amount calculations, flexible quality testing, configurable pricing, and full/partial farmer payments.
 - **Ensure Configurable, Transparent Calculations:** Support both rate-chart and mathematical-formula pricing without code changes, preserve historical rates/tests/collections, and maintain two-decimal NPR accuracy.
 - **Keep Architecture Clear & Academic-Ready:** Combine Django's authentication/session/security features with explicit parameterized raw SQL and plain HTML/CSS/JS so the system remains explainable for a BCA viva.
 
 ## 3. Development Roadmap
 
-### Stage 1: Project Initialization and Documentation *(Current Stage — Baseline Established)*
+### Stage 1: Project Initialization and Documentation *(Completed)*
 - Initialize Python 3.14 `venv`, `Django 6.1.3`, `mysqlclient 2.3.2`, Django `config` project, and Git on `main`.
-- Establish and synchronize project documentation (`README.md`, `AGENTS.md`, `docs/*`) capturing approved multi-tenant architecture, unified authentication, and pending design items.
+- Establish and synchronize project documentation (`README.md`, `AGENTS.md`, `docs/*`) capturing approved multi-tenant architecture, single-administrator authentication model, and pending design items.
 
-### Stage 2: Requirements Analysis and System Design *(Next Priority)*
-- **RBAC Design:** Define the detailed permission matrix for `Administrator`, `Milk Collection Operator`, and `Accountant`.
+### Stage 2: Requirements Analysis and System Design *(Pending)*
+- **Workflow & Use-Case Analysis:** Finalize single-administrator cooperative workflows covering employees, farmers, milk collection, quality testing, pricing, payments, and reports.
 - **Quality Testing Specification:** Clarify exact laboratory inputs (`Fat`, `SNF`, lactometer reading), calculation methods, test validity rules, and how a new test establishes a pricing period.
 - **Pricing Configuration Design:** Design the database-driven structures for both rate-chart and mathematical-formula pricing for a single common milk product.
 - **Multi-Tenant Database Design:** Finalize the Entity Relationship Diagram (ERD), tenant-scoped tables (`cooperative_id`), keys, constraints, and `auth_user` integration strategy in `docs/DATABASE.md`.
-- **UI & Workflow Design:** Map use cases, login/registration screens, role-specific dashboards, and cooperative workflows.
+- **UI & Workflow Design:** Plan remaining dashboard and module page layouts and navigation flows.
 
-### Stage 3: MySQL Configuration and Database Implementation
+### Stage 3: MySQL Configuration and Database Implementation *(Pending)*
 - Add `.gitignore` and configure local MySQL connectivity in `config/settings.py` with safe credential handling.
 - Execute finalized SQL DDL scripts to create multi-tenant MySQL tables, foreign keys, indexes, and constraints.
 - Build a raw SQL database helper module supporting parameterized queries, tenant-scoping conventions, and explicit database transactions.
 - Verify MySQL connection and transactional raw SQL operations.
 
-### Stage 4: Authentication, Cooperative Onboarding, and App Foundation
-- Build the common login page (username or email + password) with role-based dashboard redirection.
-- Build the common cooperative registration page (transactional creation of cooperative + initial Administrator).
-- Implement logout, password change, account activation/deactivation, and Administrator employee-creation screens.
-- Enforce server-side tenant isolation and RBAC authorization checks across views.
-- Create shared HTML5/CSS3/JS base templates and responsive role-aware navigation.
+### Stage 4: Authentication & Application Foundation
+- **Stage 4A — Authentication UI (Frontend Only) *(Completed)*:**
+  - Implemented the Login page (`/login/`) and Cooperative Registration page (`/register/`) using Django Templates, HTML5, CSS3, and Vanilla JS.
+  - Added password visibility toggles, client-side validation, responsive layouts, and clear frontend-only status feedback.
+- **Stage 4B — Backend Authentication & App Foundation *(Pending)*:**
+  - Connect the login form to Django authentication (username or email + password) and redirect to the cooperative administrator dashboard.
+  - Connect cooperative registration using an atomic database transaction (cooperative + initial Administrator).
+  - Implement logout, password change, server-side tenant isolation (`cooperative_id`), and shared administrator dashboard layout.
 
-### Stage 5: Core Cooperative Modules
+### Stage 5: Core Cooperative Modules *(Pending)*
+- **Employee Management:** Cooperative-scoped employee record management (without employee login accounts).
 - **Farmer Management:** Cooperative-scoped farmer registration, unique IDs, status, profiles, and history.
 - **Quality Testing Management:** Manually initiated testing with flexible intervals, historical retention, and pricing-period linkage per Stage 2 design.
 - **Milk Pricing & Rate Management:** Source-code-free configuration for rate-chart and mathematical-formula pricing with historical preservation.
@@ -48,16 +51,16 @@ The system replaces paper registers and manual calculations for farmer registrat
 - **Payment Management:** Flexible payment periods, accurate historical earnings calculation, full/partial/multiple payments, outstanding balance tracking, and double-settlement prevention.
 - **Audit Logging:** Track authorized record corrections and critical configuration changes.
 
-### Stage 6: Dashboard and Reporting
-- Build role-appropriate, tenant-isolated dashboards (farmer counts, today's milk collection, collection value, pending payments, recent activity).
+### Stage 6: Dashboard and Reporting *(Pending)*
+- Build the tenant-isolated cooperative administrator dashboard (farmer counts, today's milk collection, collection value, pending payments, recent activity).
 - Implement collection, quality-testing, payment statement, outstanding balance, and financial summary reports with custom date ranges.
 - Add browser print styling and PDF export support where appropriate.
 
-### Stage 7: Testing, Tenant Isolation Verification, and Refinement
-- Test all functional workflows across all three roles.
+### Stage 7: Testing, Tenant Isolation Verification, and Refinement *(Pending)*
+- Test all functional workflows from the cooperative administrator dashboard.
 - Explicitly test **multi-tenant isolation** to verify one cooperative cannot view or alter another cooperative's data.
 - Verify transactional cooperative registration, two-decimal NPR calculations, partial payment balances, and historical rate/quality preservation.
-- Perform security checks (parameterized SQL, CSRF, session/password security, authorization checks) and polish the UI.
+- Perform security checks (parameterized SQL, CSRF, session/password security, tenant authorization checks) and polish the UI.
 
 ### Stage 8: Final Academic Packaging
 - Synchronize final documentation (`README.md`, `SPEC.md`, `DATABASE.md`, `TASKS.md`, `CHANGELOG.md`).

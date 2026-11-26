@@ -22,52 +22,55 @@ This specification clearly distinguishes **APPROVED** requirements, **PENDING** 
 
 ## 2. Authentication & Account Architecture *(APPROVED)*
 
-DairyTrack uses **one common authentication system** across the application.
+DairyTrack uses a **single-administrator-per-cooperative** authentication model.
 
 ### 2.1 Login
-- One common login page.
-- Users authenticate using **username OR email** and password.
-- Authenticated cooperative users are redirected to their appropriate dashboard based on their role.
+- One common login page (`/login/`).
+- The cooperative Administrator authenticates using **username OR email** and password.
+- Successful login redirects to the cooperative's administrator dashboard *(backend redirect pending)*.
+- No separate login pages for operators or accountants.
 
 ### 2.2 Cooperative Registration
-- One common registration page for new dairy cooperatives.
-- Collects cooperative information and the initial administrator's account information.
-- Creates a new cooperative and its initial user account in a **single database transaction** so incomplete registrations cannot be left behind.
-- The registering user automatically becomes that cooperative's **Administrator**.
+- One common registration page (`/register/`) for new dairy cooperatives.
+- Collects cooperative information (Cooperative Name, optional Registration Number, Address, Contact Number, Email Address) and the initial administrator's account information (Full Name, Username, Email Address, Password, Confirm Password).
+- In the backend implementation, registration will create the new cooperative and its initial Administrator account in a **single database transaction** so incomplete registrations cannot be left behind.
 
 ### 2.3 Account Relationships
-- One initial registration creates one cooperative.
-- Each user account belongs to **exactly one** cooperative.
-- One cooperative can have multiple employee accounts.
-- The cooperative Administrator can create and manage employee accounts within their own cooperative.
-- Farmers do **not** receive login accounts in the initial version.
+- One cooperative registration creates **one** cooperative account and **one** initial Administrator account.
+- Each administrator account belongs to **exactly one** cooperative.
+- **Employees and farmers do not receive login accounts.** Employee records are managed by the Administrator as cooperative data without separate employee authentication.
 
-### 2.4 Authentication Security
+### 2.4 Authentication Security *(Backend Implementation PENDING)*
 - Use Django authentication and secure password hashing (never store plaintext passwords).
 - Use Django sessions and CSRF protection.
-- Support logout, password changes, and account activation/deactivation.
-- Enforce both **role-based** and **cooperative-level (tenant)** authorization on the server side.
+- Support logout and password changes.
+- Enforce server-side **cooperative-level (tenant)** authorization so an administrator can only access their own cooperative's data.
 
 ---
 
-## 3. User Roles & RBAC *(Roles APPROVED / Detailed Permissions PENDING DESIGN)*
+## 3. Administrator Access Scope *(APPROVED)*
 
-The system defines three cooperative-level roles:
-1. **Administrator** — Manages the cooperative, employee accounts, settings, and oversight.
-2. **Milk Collection Operator** — Handles daily milk collection recording and related operational views.
-3. **Accountant** — Handles payment periods, farmer payments, balances, and financial reporting.
+The cooperative **Administrator** accesses and manages all cooperative modules from the administrator dashboard:
+- Employee details (non-login cooperative staff records)
+- Farmer details
+- Milk collection records
+- Fat and SNF quality records
+- Milk pricing configurations
+- Farmer payments
+- Financial and operational reports and system settings
 
-> **PENDING DESIGN:** The detailed Role-Based Access Control (RBAC) permission matrix (exact per-action create/read/update/correction permissions for each role) requires a separate Stage 2 RBAC design and is intentionally not finalized here.
+*(No multi-role authentication or separate employee login system is required.)*
 
 ---
 
 ## 4. Functional Modules
 
-### Module 1: Authentication and User Management *(APPROVED)*
-- Common login (username or email + password), logout, and password change.
-- Common cooperative self-registration (transactional cooperative + initial Administrator creation).
-- Employee account creation and activation/deactivation by the cooperative Administrator.
-- Server-side role and cooperative-level authorization enforcement.
+### Module 1: Authentication and Cooperative Onboarding *(Frontend UI COMPLETED / Backend PENDING)*
+- **Implemented (Frontend Only):**
+  - Common Login page (`templates/accounts/login.html` at `/login/`) with DairyTrack branding, Username/Email field, Password field with visibility toggle, Remember Me checkbox (UI only), client-side validation, and error/status message areas.
+  - Cooperative Registration page (`templates/accounts/register.html` at `/register/`) with Cooperative Information and Initial Administrator Information sections, password visibility toggles, client-side validation (required fields, email, phone, password match), and navigation back to Login.
+- **Pending (Backend Implementation):**
+  - Django authentication verification, session management, password hashing, logout, password change, transactional MySQL cooperative + administrator creation, and cooperative-level authorization enforcement.
 
 ### Module 2: Farmer Management *(APPROVED)*
 - Register farmers scoped to the user's cooperative with unique farmer IDs.
@@ -108,13 +111,12 @@ The system defines three cooperative-level roles:
 - Support full payments, partial payments, multiple payments, and automatic outstanding balance tracking.
 - Maintain complete payment history, generate farmer payment statements, and prevent double payment or duplicate settlement.
 
-### Module 7: Dashboard *(APPROVED)*
-Display tenant-isolated cooperative summaries:
+### Module 7: Dashboard *(APPROVED — Pending Implementation)*
+Display tenant-isolated cooperative summaries on the administrator dashboard:
 - Total registered farmers and active farmers
 - Today's milk collection quantity and total collection value (NPR)
 - Pending farmer payments (NPR)
 - Recent collection activities
-- Role-appropriate dashboard landing views after login *(exact per-role widgets finalized with RBAC design in Stage 2)*.
 
 ### Module 8: Reports *(APPROVED)*
 Provide tenant-isolated, printable reports (with browser print and PDF export support where appropriate):
@@ -129,8 +131,8 @@ Provide tenant-isolated, printable reports (with browser print and PDF export su
 ## 5. Business Rules *(APPROVED)*
 
 1. Every cooperative operates as an isolated tenant; cross-cooperative data access is strictly prohibited.
-2. Each user belongs to exactly one cooperative; cooperative registration atomically creates one cooperative and its first Administrator.
-3. Farmers must have a unique identification number within their cooperative and do not have login accounts in the initial version.
+2. Each cooperative has one initial Administrator account belonging to exactly one cooperative; cooperative registration atomically creates one cooperative and its Administrator. Employees and farmers do not receive login accounts.
+3. Farmers must have a unique identification number within their cooperative.
 4. Every milk collection must belong to a registered farmer of the same cooperative and specify a `Morning` or `Evening` session.
 5. One common milk product is used for pricing; cow/buffalo-specific pricing is not required.
 6. Quality testing is manually initiated by the cooperative on flexible intervals and can establish a new pricing period.
@@ -149,7 +151,7 @@ Provide tenant-isolated, printable reports (with browser print and PDF export su
 | **Stack** | Python 3.14, Django 6.1.3, MySQL (`mysqlclient` 2.3.2), HTML5, CSS3, JavaScript |
 | **Database Access** | Parameterized raw SQL (`%s`) for all business-data operations; no Django ORM for business data |
 | **Tenant Security** | Server-side `cooperative_id` isolation on every business query and endpoint |
-| **Auth Security** | Django auth password hashing, sessions, CSRF protection, server-side RBAC |
+| **Auth Security** | Django auth password hashing, sessions, CSRF protection, server-side tenant isolation |
 | **Data Accuracy** | `DECIMAL` / `Decimal` arithmetic to 2 decimal places for NPR money |
 | **Usability & UI** | Simple, responsive HTML5/CSS3/JS interface suitable for village cooperative staff |
 | **Integrity & Reliability** | Normalized relational schema, explicit transactions, server + client validation, graceful error handling |

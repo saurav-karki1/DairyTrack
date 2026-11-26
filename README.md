@@ -19,30 +19,34 @@ Village-level dairy cooperatives manage daily milk collection, farmer accounts, 
 ## Key Architectural Highlights
 
 - **Multi-Tenant Isolation:** Multiple independent cooperatives share the application while keeping farmers, collections, quality tests, pricing configurations, payments, reports, and employee accounts strictly isolated per cooperative on the server side.
-- **Common Authentication & Onboarding:**
-  - Single login page supporting **username or email** and password, redirecting users to their role-appropriate dashboard.
-  - Single cooperative registration page that creates the cooperative and its initial **Administrator** inside a database transaction.
-  - Roles: `Administrator`, `Milk Collection Operator`, and `Accountant` (detailed RBAC matrix pending Stage 2 design). Farmers do not have login accounts in the initial version.
+- **Authentication & Cooperative Onboarding:**
+  - Single-administrator-per-cooperative model: each cooperative has one cooperative account, one initial Administrator account, and one administrator login managing all modules (employees and farmers do not have login accounts).
+  - Single login page supporting **username or email** and password, and a single cooperative registration page (creating the cooperative and initial Administrator in a database transaction once backend is connected).
+  - *Frontend UI (`/login/`, `/register/`) is implemented; backend authentication remains pending.*
 - **Milk Collection & Pricing:** One common milk product for pricing (cow/buffalo-specific pricing is not required), morning and evening sessions, fat/SNF quality measurements, and source-code-free pricing configuration supporting both rate-chart and mathematical-formula methods.
 - **Flexible Quality Testing:** Manually initiated by the cooperative at flexible intervals (daily, every few days, weekly, every 15 days, monthly, or as needed), capable of establishing new pricing periods.
 
-## Main Functional Modules (Planned)
+## Main Functional Modules
 
-1. **Authentication & Cooperative Onboarding** — Common login/logout, password change, account activation/deactivation, transactional cooperative registration, and cooperative employee management.
-2. **Farmer Management** — Farmer registration with unique IDs per cooperative, contact details, active/inactive status, profiles, and history.
-3. **Milk Collection Management** — Morning/evening session entries, milk quantity, applicable quality measurements, automatic amount calculation, applied rate snapshot, and operator tracking.
-4. **Quality Testing Management** — Manually initiated testing with flexible intervals and historical record retention (exact lab inputs and validity rules pending design).
-5. **Milk Pricing & Rate Management** — Configurable rate-chart and mathematical-formula pricing for a single common milk product, preserving historical rates.
-6. **Payment Management** — Flexible payment periods, full and partial payments, multiple payments, outstanding balance tracking, statements, and double-settlement prevention.
-7. **Dashboard & Reports** — Tenant-isolated cooperative metrics, collection summaries, quality reports, payment statements, outstanding balances, and financial reports (with print/PDF support where appropriate).
+1. **Authentication & Cooperative Onboarding** — Common Login and Cooperative Registration **frontend UI completed** (`/login/`, `/register/`). Backend authentication, sessions, password hashing, logout, password changes, and MySQL persistence remain **pending**.
+2. **Farmer Management** *(Planned)* — Farmer registration with unique IDs per cooperative, contact details, active/inactive status, profiles, and history.
+3. **Milk Collection Management** *(Planned)* — Morning/evening session entries, milk quantity, applicable quality measurements, automatic amount calculation, and applied rate snapshot.
+4. **Quality Testing Management** *(Planned)* — Manually initiated testing with flexible intervals and historical record retention (exact lab inputs and validity rules pending design).
+5. **Milk Pricing & Rate Management** *(Planned)* — Configurable rate-chart and mathematical-formula pricing for a single common milk product, preserving historical rates.
+6. **Payment Management** *(Planned)* — Flexible payment periods, full and partial payments, multiple payments, outstanding balance tracking, statements, and double-settlement prevention.
+7. **Dashboard & Reports** *(Planned)* — Tenant-isolated cooperative metrics, collection summaries, quality reports, payment statements, outstanding balances, and financial reports (with print/PDF support where appropriate).
 
 ## Current Development Status
 
-- **Current Stage:** Stage 1 (Project Initialization and Documentation) — *Architecture and requirements synchronized; ready for Stage 2 design.*
-- Python 3.14 virtual environment (`venv`), `Django 6.1.3`, and `mysqlclient 2.3.2` installed.
-- Django baseline initialized (`django-admin startproject config .`); `python manage.py check` passes.
-- Git repository initialized on `main`.
-- **Not yet implemented:** MySQL tables, migrations, login/registration screens, RBAC matrix, and application modules remain pending. `config/settings.py` still holds Django's default SQLite placeholder until Stage 3.
+- **Completed:**
+  - Python 3.14 virtual environment (`venv`), `Django 6.1.3`, and `mysqlclient 2.3.2` installed.
+  - Django project initialized (`django-admin startproject config .`); `python manage.py check` passes.
+  - Git repository initialized on `main`.
+  - Project documentation baseline established.
+  - **Authentication UI (Frontend Only):** Implemented responsive Login (`/login/`) and Cooperative Registration (`/register/`) pages using Django templates, HTML5, CSS3, and Vanilla JS with client-side validation and password visibility toggles.
+- **Pending:**
+  - **Backend authentication** (login verification, cooperative/admin DB creation, session management, password hashing) remains pending.
+  - MySQL configuration (`config/settings.py` currently retains Django's default SQLite placeholder), MySQL tables, and all business modules remain pending.
 
 ## Project Structure
 
@@ -51,7 +55,10 @@ DairyTrack/
 ├── AGENTS.md           # Mandatory rules and architectural constraints for AI agents
 ├── README.md           # Project overview, stack, architecture, and status
 ├── manage.py           # Django management utility
-├── config/             # Baseline Django configuration (unchanged)
+├── accounts/           # Frontend-only authentication views and URL routes
+├── config/             # Django project settings and root URL routing
+├── static/             # CSS3 and Vanilla JS assets (css/auth.css, js/auth.js)
+├── templates/          # Django HTML5 templates (accounts/base_auth.html, login.html, register.html)
 └── docs/               # Planning, specifications, database architecture, tasks, changelog
     ├── CHANGELOG.md
     ├── DATABASE.md

@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-11-26 (Authentication UI — Frontend Only)
+
+### Added
+- Implemented frontend-only Authentication UI pages using Django Templates, HTML5, CSS3, and Vanilla JavaScript:
+  - `accounts/views.py`, `accounts/urls.py`, `accounts/__init__.py` (template-rendering views for `/login/` and `/register/`, with `/` redirecting to `/login/`).
+  - `templates/accounts/base_auth.html`, `templates/accounts/login.html`, `templates/accounts/register.html`.
+  - `static/css/auth.css` (responsive desktop/tablet/mobile layout, accessible controls, subtle transitions).
+  - `static/js/auth.js` (password visibility toggles, required/email/phone/username/password-confirmation client-side validation, non-misleading frontend validation feedback).
+- Updated `config/settings.py` (`TEMPLATES['DIRS']`, `STATICFILES_DIRS`) and `config/urls.py` to serve the authentication templates and static assets.
+
+### Changed
+- Aligned documentation (`AGENTS.md`, `README.md`, `docs/PLAN.md`, `docs/SPEC.md`, `docs/TASKS.md`, `docs/DATABASE.md`) with the confirmed **single-administrator-per-cooperative** authentication model (one cooperative account, one initial Administrator login; no employee or farmer logins; no separate role-based authentication).
+- Explicitly recorded that **backend authentication, session persistence, password hashing, and MySQL cooperative registration remain PENDING**.
+
 ## [0.3.0] - 2026-11-26 (Multi-Tenant Architecture & Requirements Synchronization)
 
 ### Changed

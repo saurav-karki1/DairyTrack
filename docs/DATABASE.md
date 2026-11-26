@@ -30,8 +30,8 @@
 
 ### APPROVED Decisions
 - Multi-tenant architecture: independent `cooperatives` with strict server-side `cooperative_id` isolation.
-- Common authentication: one login system (username or email + password) and one transactional registration flow creating a cooperative and its initial Administrator.
-- Each user belongs to **exactly one** cooperative; one cooperative can have multiple employee accounts; farmers have no login accounts in the initial version.
+- Single-administrator-per-cooperative authentication: one login system (username or email + password) and one transactional registration flow creating a cooperative and its initial Administrator.
+- Each administrator account belongs to **exactly one** cooperative; employees and farmers do not have login accounts in the initial version (no role-based authentication required).
 - One common milk product for pricing purposes (**cow/buffalo-specific pricing is NOT required**).
 - Both **rate-chart** and **mathematical-formula** pricing methods are approved and must be configurable without modifying source code.
 - Quality testing is **manually initiated** on flexible intervals and can establish a new pricing period.
@@ -39,13 +39,12 @@
 - Financial amounts use NPR with two decimal places, supporting flexible payment periods, full/partial/multiple payments, and audit logs.
 
 ### PENDING Decisions (To Be Finalized in Stage 2)
-1. **User & Auth Table Integration:** Confirm how `cooperatives` and cooperative roles (`Administrator`, `Milk Collection Operator`, `Accountant`) link to Django's `auth_user` (e.g., `user_profiles` linked to `auth_user` vs custom user linkage) while supporting unique username and email login.
-2. **Detailed RBAC Permissions:** Confirm whether permissions are purely role-mapped in application logic or stored in RBAC tables.
-3. **Quality-Testing Inputs & Validity Rules:** Clarify exact laboratory columns (`fat_percentage`, `snf_percentage`, `lactometer_reading`), any derived calculation formula, and how a test establishes/closes a pricing or validity period.
-4. **Rate-Chart & Mathematical-Formula Schema:** Design the exact tables/columns needed to store both rate-chart grids/tiers and formula coefficients/parameters without code changes.
-5. **`collection_sessions` Representation:** Decide whether `collection_sessions` requires a dedicated lookup table or an `ENUM('Morning', 'Evening')` / `CHECK`-constrained column in `milk_collections`.
-6. **Duplicate Collection Rule:** Confirm whether multiple entries per farmer per date/session are allowed or constrained.
-7. **Payment-to-Collection Linking:** Confirm how `farmer_payments` links to `payment_periods` and/or `milk_collections` to prevent double settlement cleanly.
+1. **Administrator Auth & Employee Record Schema:** Confirm how the cooperative Administrator account links to Django's `auth_user` (supporting unique username/email login and `cooperative_id`) and define the `employees` table for non-login cooperative staff records.
+2. **Quality-Testing Inputs & Validity Rules:** Clarify exact laboratory columns (`fat_percentage`, `snf_percentage`, `lactometer_reading`), any derived calculation formula, and how a test establishes/closes a pricing or validity period.
+3. **Rate-Chart & Mathematical-Formula Schema:** Design the exact tables/columns needed to store both rate-chart grids/tiers and formula coefficients/parameters without code changes.
+4. **`collection_sessions` Representation:** Decide whether `collection_sessions` requires a dedicated lookup table or an `ENUM('Morning', 'Evening')` / `CHECK`-constrained column in `milk_collections`.
+5. **Duplicate Collection Rule:** Confirm whether multiple entries per farmer per date/session are allowed or constrained.
+6. **Payment-to-Collection Linking:** Confirm how `farmer_payments` links to `payment_periods` and/or `milk_collections` to prevent double settlement cleanly.
 
 ### FUTURE Enhancements (Out of Initial Schema Scope)
 - Farmer portal / login credentials table.
@@ -63,12 +62,12 @@
 - **Foreign Keys:** None.
 - **Constraints:** `NOT NULL` on `name`, `status`; unique identifier constraints TBD.
 
-### 4.2 `users` / `user_profiles` *(Linked to Django `auth_user` — Exact Integration PENDING)*
-- **Purpose:** Associate every user account with **exactly one** cooperative and one cooperative role (`Administrator`, `Milk Collection Operator`, `Accountant`), supporting username or email login and active/inactive status.
-- **Proposed Fields:** `id`, `auth_user_id` *(if extending `auth_user`)*, `cooperative_id`, `role`, `full_name`, `phone`, `is_active`, `created_at`, `updated_at` (with `username`, `email`, hashed `password` in `auth_user`).
+### 4.2 `users` / `administrator_accounts` *(Linked to Django `auth_user` — Exact Integration PENDING)*
+- **Purpose:** Associate each cooperative's Administrator login account with **exactly one** cooperative, supporting username or email login and active/inactive status. *(Non-login cooperative staff will be stored separately as `employees` records managed by the Administrator.)*
+- **Proposed Fields:** `id`, `auth_user_id` *(if extending `auth_user`)*, `cooperative_id`, `full_name`, `phone`, `is_active`, `created_at`, `updated_at` (with `username`, `email`, hashed `password` in `auth_user`).
 - **Primary Key:** `id`
 - **Foreign Keys:** `cooperative_id` -> `cooperatives(id)`, `auth_user_id` -> `auth_user(id)` *(if profile pattern is chosen)*.
-- **Constraints:** `UNIQUE(username)`, `UNIQUE(email)` *(for unambiguous username/email login)*, `NOT NULL` on `cooperative_id` and `role`.
+- **Constraints:** `UNIQUE(username)`, `UNIQUE(email)` *(for unambiguous username/email login)*, `UNIQUE(cooperative_id)` *(single-administrator-per-cooperative)*, `NOT NULL` on `cooperative_id`.
 
 ### 4.3 `farmers`
 - **Purpose:** Store farmer records isolated per cooperative.
