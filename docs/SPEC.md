@@ -1,194 +1,168 @@
 # System Specification — DairyTrack
 
-## 1. Purpose & Scope
-
-**DairyTrack** is a web-based dairy cooperative management system tailored for village-level dairy cooperatives in Nepal (using Nepalese Rupees, NPR). It replaces manual registers and hand calculations for farmer records, milk collection, periodic quality testing, milk pricing, payment management, and reporting.
-
-This document establishes the confirmed functional requirements, user roles, use cases, business rules, technical constraints, non-functional requirements, and out-of-scope boundaries. Items intentionally deferred to Stage 2 design are explicitly marked as pending.
+This specification clearly distinguishes **APPROVED** requirements, **PENDING** design decisions, and **FUTURE** enhancements.
 
 ---
 
-## 2. User Roles & Permissions
+## 1. Purpose & Multi-Tenant Architecture *(APPROVED)*
 
-The system supports **three primary roles** with role-based access control (RBAC). **Farmers do not have individual login accounts** in the initial version.
+**DairyTrack** is a **multi-tenant** web-based dairy cooperative management system designed for village-level dairy cooperatives in Nepal (currency: **Nepalese Rupees / NPR**).
 
-### 2.1 Administrator / Cooperative Manager
-- Manage employee user accounts (create, edit, activate/deactivate, assign roles).
-- Register and manage farmer profiles.
-- Configure milk quality testing schedules.
-- Manage milk pricing rules and rate configurations.
-- View all milk collection records.
-- Manage payment periods.
-- View all financial and operational reports.
-- Manage cooperative/system settings.
-- Authorize protected record corrections (logged in audit trail).
-
-### 2.2 Milk Collection Operator
-- View registered farmer information.
-- Record daily milk collections (select morning or evening session, cow or buffalo milk, enter quantity in litres).
-- View applicable periodic quality readings (fat/SNF) and milk rates for collections.
-- View milk collection history.
-
-### 2.3 Accountant
-- View milk collection records and calculated farmer earnings.
-- Manage payment periods (daily, weekly, fortnightly, monthly, custom date ranges).
-- Record full or partial farmer payments and multiple payments per period.
-- Track outstanding balances.
-- Generate farmer payment statements and financial reports.
+- Multiple independent dairy cooperatives can register and use the same deployed application.
+- **Strict Tenant Isolation:** Each cooperative's data must be completely isolated on the server side. A cooperative must **never** access, view, or modify another cooperative's:
+  - Farmers
+  - Milk collection records
+  - Quality-testing records
+  - Pricing configurations
+  - Payments
+  - Financial reports
+  - Employee accounts
 
 ---
 
-## 3. Functional Modules & Use Cases
+## 2. Authentication & Account Architecture *(APPROVED)*
 
-### Module 1: Authentication and User Management
-- Secure login and logout via Django authentication and sessions.
-- Password hashing using Django's built-in authentication mechanisms.
-- Employee user account management (Administrator only).
-- Role-based permission enforcement on all views and actions to block unauthorized operations.
+DairyTrack uses **one common authentication system** across the application.
 
-### Module 2: Farmer Management
-- Register farmers and generate unique farmer identification numbers.
-- Store farmer details: name, address, phone number, and registration date.
-- Support `Active` and `Inactive` farmer status.
-- Edit farmer details.
-- View individual farmer profiles along with milk collection history and payment history.
+### 2.1 Login
+- One common login page.
+- Users authenticate using **username OR email** and password.
+- Authenticated cooperative users are redirected to their appropriate dashboard based on their role.
 
-### Module 3: Milk Collection Management
-- Support both **Cow** and **Buffalo** milk types.
-- Support **Morning** and **Evening** collection sessions; authorized users select the relevant session.
-- Record for each collection:
-  - Farmer ID
-  - Collection date
-  - Collection session (`Morning` / `Evening`)
-  - Milk type (`Cow` / `Buffalo`)
-  - Quantity in litres
-  - Applicable fat reading (from periodic quality test)
-  - Applicable SNF reading (from periodic quality test)
-  - Applicable milk rate (NPR)
-  - Calculated amount (NPR, 2 decimal places)
-  - Recorded operator (user)
-- Prevent accidental duplicate entries appropriately without assuming a strict single-entry-per-session limit before validating the cooperative's real workflow in Stage 2.
+### 2.2 Cooperative Registration
+- One common registration page for new dairy cooperatives.
+- Collects cooperative information and the initial administrator's account information.
+- Creates a new cooperative and its initial user account in a **single database transaction** so incomplete registrations cannot be left behind.
+- The registering user automatically becomes that cooperative's **Administrator**.
 
-### Module 4: Milk Quality Testing (Periodic — NOT Daily)
-> **Critical Domain Rule:** Fat and SNF are **not** measured daily. The cooperative checks milk quality periodically according to its own configured schedule.
+### 2.3 Account Relationships
+- One initial registration creates one cooperative.
+- Each user account belongs to **exactly one** cooperative.
+- One cooperative can have multiple employee accounts.
+- The cooperative Administrator can create and manage employee accounts within their own cooperative.
+- Farmers do **not** receive login accounts in the initial version.
 
-- **Supported Testing Schedules:** Weekly, every 15 days, monthly, and custom configurable intervals (do not hardcode a 15-day interval).
-- **Requirements:**
-  1. Administrator can configure the cooperative's testing frequency/schedule.
-  2. Record the date of every quality test.
-  3. Store **fat** and **SNF** values separately.
-  4. Retain all historical test results; never overwrite old quality readings.
-  5. Each milk collection must use the applicable quality result according to the configured testing policy.
-  6. The applicable quality test record must remain directly traceable from each collection record.
-  7. A newly recorded test affects the appropriate subsequent collection/payment period according to the configured rules.
-- **Illustrative Example *(example only, not a hardcoded rule)*:**
-  - *November 1:* Quality test records Fat `4.0` and SNF `8.5`.
-  - *November 2–14:* Applicable collections reference that November 1 result.
-  - *November 15:* New quality test records Fat `4.2` and SNF `8.6`.
-  - *Subsequent applicable collections:* Reference the November 15 result.
+### 2.4 Authentication Security
+- Use Django authentication and secure password hashing (never store plaintext passwords).
+- Use Django sessions and CSRF protection.
+- Support logout, password changes, and account activation/deactivation.
+- Enforce both **role-based** and **cooperative-level (tenant)** authorization on the server side.
 
-### Module 5: Milk Pricing and Rate Management
-- Milk pricing is based on **fat** and **SNF**.
-- Support separate rate configurations for **cow** and **buffalo** milk where required.
-- Support configurable fat/SNF-based pricing supplied/defined by the cooperative.
-- Store historical pricing configurations; never silently overwrite past rates.
-- Automatically calculate the applicable rate when recording/evaluating collections and preserve the exact applied rate on each saved collection record.
-- **Pending Stage 2 Design:** Exact rate-chart structure and pricing formula are not yet finalized and must not be invented.
+---
 
-### Module 6: Payment Management
-- **Flexible Payment Periods:** Support daily, weekly, fortnightly, monthly, and custom start/end date settlements.
-- **Requirements:**
-  - Calculate farmer earnings from eligible milk collections in NPR (accurate to 2 decimal places).
-  - **CRITICAL:** Earnings and payment calculations must respect the applicable historical fat/SNF quality test and rate configuration for each collection—never apply the latest test result retroactively to historical collections.
-  - Generate farmer payment statements.
-  - Support full payments, partial payments, and multiple payments against a period/balance.
-  - Calculate and track remaining outstanding balances.
-  - Maintain complete payment transaction history.
-  - Prevent double payment or duplicate settlement of already settled collections/periods.
-- **Illustrative Partial Payment Example:**
-  - Total earnings: `Rs. 15,000.00`
-  - First payment: `Rs. 5,000.00`
-  - Second payment: `Rs. 4,000.00`
-  - Outstanding balance: `Rs. 6,000.00`
+## 3. User Roles & RBAC *(Roles APPROVED / Detailed Permissions PENDING DESIGN)*
 
-### Module 7: Dashboard
-Display a live operational summary:
-- Total registered farmers
-- Active farmers
-- Today's milk collection (total quantity)
-- Cow milk quantity (today)
-- Buffalo milk quantity (today)
-- Total collection value (NPR)
+The system defines three cooperative-level roles:
+1. **Administrator** — Manages the cooperative, employee accounts, settings, and oversight.
+2. **Milk Collection Operator** — Handles daily milk collection recording and related operational views.
+3. **Accountant** — Handles payment periods, farmer payments, balances, and financial reporting.
+
+> **PENDING DESIGN:** The detailed Role-Based Access Control (RBAC) permission matrix (exact per-action create/read/update/correction permissions for each role) requires a separate Stage 2 RBAC design and is intentionally not finalized here.
+
+---
+
+## 4. Functional Modules
+
+### Module 1: Authentication and User Management *(APPROVED)*
+- Common login (username or email + password), logout, and password change.
+- Common cooperative self-registration (transactional cooperative + initial Administrator creation).
+- Employee account creation and activation/deactivation by the cooperative Administrator.
+- Server-side role and cooperative-level authorization enforcement.
+
+### Module 2: Farmer Management *(APPROVED)*
+- Register farmers scoped to the user's cooperative with unique farmer IDs.
+- Store farmer name, address, phone number, registration date, and `Active`/`Inactive` status.
+- Edit farmer details and view individual farmer profiles, collection history, and payment history.
+
+### Module 3: Milk Collection Management *(APPROVED)*
+- **One common milk product** for pricing purposes (**cow/buffalo-specific pricing is NOT required**).
+- Record daily milk collections with **Morning** and **Evening** sessions.
+- Capture farmer reference, collection date, session, milk quantity, quality measurements (Fat and SNF as applicable), applied rate, automatic calculated amount (NPR, 2 decimal places), and recorded operator.
+- Preserve historical rates and collection calculations on saved records.
+- Duplicate-entry safeguards to prevent accidental errors *(exact workflow rules to be validated in Stage 2)*.
+
+### Module 4: Quality Testing Management *(Core APPROVED / Lab & Validity Rules PENDING DESIGN)*
+- **APPROVED:**
+  - Quality testing is **manually initiated** by the cooperative.
+  - Testing intervals are flexible: **daily, every few days, weekly, every 15 days, monthly, or whenever required**.
+  - Fat and SNF are key quality measurements.
+  - A new test can establish a new pricing period.
+  - Historical test records must be preserved and never silently overwritten.
+- **PENDING DESIGN:**
+  - Exact laboratory inputs required per test (`Fat`, `SNF`, lactometer reading).
+  - Laboratory calculation method (if any derived values are computed).
+  - Test validity handling and exact rules determining how a test maps to collections and establishes a pricing period.
+
+### Module 5: Milk Pricing & Rate Management *(Core APPROVED / Exact Schemas PENDING DESIGN)*
+- **APPROVED:**
+  - One common milk product for pricing purposes (no separate cow/buffalo pricing needed).
+  - **Both** rate-chart and mathematical-formula pricing methods are approved.
+  - Pricing configuration must be manageable through the application UI without modifying source code.
+  - Historical pricing configurations must be preserved so past calculations remain intact.
+- **PENDING DESIGN:**
+  - Exact rate-chart table layout and mathematical-formula structure/parameters.
+
+### Module 6: Payment Management *(APPROVED)*
+- Flexible payment periods (daily, weekly, fortnightly, monthly, custom date ranges).
+- Calculate farmer earnings from eligible collections accurately to **two decimal places** (NPR), respecting historical test results and rates for each collection.
+- Support full payments, partial payments, multiple payments, and automatic outstanding balance tracking.
+- Maintain complete payment history, generate farmer payment statements, and prevent double payment or duplicate settlement.
+
+### Module 7: Dashboard *(APPROVED)*
+Display tenant-isolated cooperative summaries:
+- Total registered farmers and active farmers
+- Today's milk collection quantity and total collection value (NPR)
 - Pending farmer payments (NPR)
 - Recent collection activities
+- Role-appropriate dashboard landing views after login *(exact per-role widgets finalized with RBAC design in Stage 2)*.
 
-### Module 8: Reports
-Provide filterable, printable reports (with browser print and PDF export support where appropriate):
-- Daily collection reports
-- Morning and evening session collection reports
+### Module 8: Reports *(APPROVED)*
+Provide tenant-isolated, printable reports (with browser print and PDF export support where appropriate):
+- Daily collection reports and morning/evening session reports
 - Farmer-wise collection reports
-- Cow and buffalo milk reports
-- Periodic milk quality testing reports
-- Farmer payment statements
-- Outstanding balance reports
-- Daily, weekly, and monthly financial summaries
-- Custom date-range reports
+- Quality testing history reports
+- Farmer payment statements and outstanding balance reports
+- Daily, weekly, monthly, and custom date-range financial summaries
 
 ---
 
-## 4. Business Rules
+## 5. Business Rules *(APPROVED)*
 
-1. Every farmer must have a unique identification number.
-2. Every milk collection must be associated with a registered farmer.
-3. Milk type must be identified as `Cow` or `Buffalo`.
-4. Collection session must be identified as `Morning` or `Evening`.
-5. Fat and SNF are measured periodically according to cooperative policy, not daily.
-6. Historical quality test results must be retained and never overwritten.
-7. Collections must reference the applicable quality test and pricing configuration.
-8. All financial calculations (NPR) must be accurate to two decimal places.
-9. Payment periods can have custom start and end dates.
-10. Partial payments must preserve and accurately update the remaining outstanding balance.
-11. Only authorized users can modify protected records.
-12. Important modifications (such as authorized record corrections or rule changes) must be recorded in an audit log.
-13. Historical collection and payment records must not be silently overwritten.
+1. Every cooperative operates as an isolated tenant; cross-cooperative data access is strictly prohibited.
+2. Each user belongs to exactly one cooperative; cooperative registration atomically creates one cooperative and its first Administrator.
+3. Farmers must have a unique identification number within their cooperative and do not have login accounts in the initial version.
+4. Every milk collection must belong to a registered farmer of the same cooperative and specify a `Morning` or `Evening` session.
+5. One common milk product is used for pricing; cow/buffalo-specific pricing is not required.
+6. Quality testing is manually initiated by the cooperative on flexible intervals and can establish a new pricing period.
+7. Both rate-chart and mathematical-formula pricing methods must be configurable without code edits.
+8. Historical quality tests, pricing configurations, collection calculations, and payment transactions must be preserved and never silently overwritten.
+9. All monetary values (NPR) must be accurate to two decimal places.
+10. Payment periods support custom start/end dates; partial payments must accurately preserve remaining balances and prevent duplicate settlement.
+11. Authorized record corrections and critical changes must be restricted by server-side authorization and recorded in an audit log.
 
 ---
 
-## 5. Technical Constraints
+## 6. Technical & Non-Functional Requirements *(APPROVED)*
 
-| Area | Constraint |
+| Area | Requirement / Constraint |
 | --- | --- |
-| **Backend** | Python 3.14 and Django 6.1.3 |
-| **Database** | Local MySQL database connected via `mysqlclient` 2.3.2 |
-| **Database Access** | **Parameterized Raw SQL only** for business data (no Django ORM models/queries for cooperative data; Django internal auth tables may use built-in mechanisms where appropriate) |
-| **Frontend** | Standard HTML5, CSS3, and JavaScript (no unnecessary JS frameworks or build tools) |
-| **Dependencies** | Minimal dependencies; avoid adding unapproved packages |
-| **Currency & Locale** | Nepalese Rupees (NPR), village dairy cooperative in Nepal |
+| **Stack** | Python 3.14, Django 6.1.3, MySQL (`mysqlclient` 2.3.2), HTML5, CSS3, JavaScript |
+| **Database Access** | Parameterized raw SQL (`%s`) for all business-data operations; no Django ORM for business data |
+| **Tenant Security** | Server-side `cooperative_id` isolation on every business query and endpoint |
+| **Auth Security** | Django auth password hashing, sessions, CSRF protection, server-side RBAC |
+| **Data Accuracy** | `DECIMAL` / `Decimal` arithmetic to 2 decimal places for NPR money |
+| **Usability & UI** | Simple, responsive HTML5/CSS3/JS interface suitable for village cooperative staff |
+| **Integrity & Reliability** | Normalized relational schema, explicit transactions, server + client validation, graceful error handling |
+| **Maintainability** | Clean, modular, well-documented code suitable for a BCA academic project |
+| **Backup & Demo Readiness** | Local MySQL deployment supporting `mysqldump` backups and clean BCA viva demonstration |
 
 ---
 
-## 6. Non-Functional Requirements
+## 7. Future Enhancements & Initial-Scope Boundaries *(FUTURE / OUT OF SCOPE)*
 
-- **Usability:** Clean, intuitive forms and tables suitable for daily use by cooperative staff with basic computer literacy.
-- **Responsive Interface:** Layouts built with HTML5/CSS3 that adapt cleanly across desktop, laptop, and tablet viewports.
-- **Data Accuracy:** Exact decimal arithmetic (`DECIMAL` in MySQL, `Decimal` in Python) to two decimal places for quantities, readings, rates, and NPR amounts.
-- **Security:** Django CSRF protection on state-changing requests, secure session handling, hashed passwords, and parameterized SQL queries to prevent SQL injection.
-- **Role-Based Access:** Server-side role verification on every protected route and action.
-- **Data Validation:** Both client-side (HTML5/JS) and strict server-side validation before database writes.
-- **Maintainability:** Clear, modular Python/Django code and readable SQL helpers appropriate for a BCA student project.
-- **Database Integrity:** Normalized relational tables with primary keys, foreign keys, unique constraints, and transactional writes.
-- **Error Handling:** Graceful validation messages and safe handling of database or input errors without exposing sensitive stack traces.
-- **Backup & Recovery:** Support standard MySQL dump/restore procedures (`mysqldump`) for local cooperative data backups.
-- **Academic Demonstration Readiness:** Reproducible local setup, clear documentation, and support for clean sample/demo walkthroughs during BCA evaluation.
-
----
-
-## 7. Out-of-Scope Features (Initial Version)
-
-The following are explicitly excluded from the initial version:
-- Individual login accounts or self-service portal for farmers.
-- Cloud hosting, container orchestration, or production DevOps infrastructure.
-- Online payment gateway integrations (e.g., eSewa, Khalti, bank APIs).
-- Multi-cooperative / multi-tenant SaaS architecture.
-- Native mobile apps (Android/iOS).
-- Daily mandatory fat/SNF entry per collection.
+The following are outside the initial version and classified as **FUTURE** enhancements or out-of-scope items:
+- Farmer login accounts or farmer self-service mobile/web portal.
+- Online payment gateway integration (e.g., eSewa, Khalti, bank transfers).
+- Cloud hosting, container orchestration, or commercial production DevOps infrastructure.
+- Native Android/iOS mobile applications.
+- Automated hardware integration (milk analyzers, electronic weighing scales, SMS gateways).

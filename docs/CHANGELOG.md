@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-11-26 (Multi-Tenant Architecture & Requirements Synchronization)
+
+### Changed
+- **Multi-Tenant Scope:** Updated project architecture across all documentation from single-cooperative to a **multi-tenant dairy cooperative management system** where multiple independent cooperatives share one deployment with strict server-side data isolation (`cooperative_id`).
+- **Authentication Architecture:** Finalized **one common authentication system**:
+  - One common login page accepting username **or** email and password, with role-based dashboard redirection.
+  - One common cooperative registration page that atomically creates a new cooperative and its initial Administrator in a database transaction.
+  - One-cooperative-per-user rule, Administrator-managed employee accounts, Django password hashing/sessions/CSRF, password changes, and account activation/deactivation.
+- **Milk Pricing Scope:** Simplified milk pricing to **one common milk product** (removed cow/buffalo-specific pricing requirement) and approved both **rate-chart** and **mathematical-formula** pricing methods configurable without source code changes.
+- **Quality Testing:** Clarified that quality testing is **manually initiated** by the cooperative at flexible intervals (daily, every few days, weekly, every 15 days, monthly, or whenever required) and can establish new pricing periods; marked exact lab inputs (`Fat`, `SNF`, lactometer reading), calculation method, and validity handling as **PENDING DESIGN**.
+- **RBAC:** Kept the three roles (`Administrator`, `Milk Collection Operator`, `Accountant`) and marked their detailed permission matrix as **PENDING DESIGN**.
+- **Database Planning:** Updated `docs/DATABASE.md` with the proposed `cooperatives` tenant entity, `cooperative_id` scoping across all proposed tables, removal of `milk_types` from pricing requirements, and clear separation of **APPROVED**, **PENDING**, and **FUTURE** decisions.
+
 ## [0.2.0] - 2026-11-26 (Requirements & Documentation Baseline)
 
 ### Updated

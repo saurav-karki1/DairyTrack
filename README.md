@@ -1,51 +1,58 @@
 # DairyTrack
 
-**DairyTrack** is a web-based village-level dairy cooperative management system developed as a **BCA 4th Semester** academic project. It is built for village-level dairy cooperatives in Nepal to replace manual paper registers and hand calculations with an accurate, simple, and explainable web application.
+**DairyTrack** is a multi-tenant, web-based dairy cooperative management system developed as a **BCA 4th Semester** academic project for village-level dairy cooperatives in Nepal. It allows multiple independent dairy cooperatives to register and operate on a single deployed application with strict tenant data isolation, replacing manual paper registers and hand calculations.
 
 ## Purpose
 
-Daily operations in a village dairy cooperative involve registering farmers, recording morning and evening milk collections, logging periodic milk quality tests (fat and SNF), applying milk rate rules, settling farmer payments, and preparing financial and collection reports. DairyTrack digitizes these workflows while keeping the codebase clean, modular, and easy to understand for a BCA student project.
+Village-level dairy cooperatives manage daily milk collection, farmer accounts, periodic milk quality testing, rate calculation, farmer payments (in NPR), and financial reporting. DairyTrack digitizes these workflows with a clean, explainable architecture suited for a BCA project—prioritizing correctness, simplicity, and data isolation over unnecessary infrastructure.
 
 ## Technology Stack
 
 - **Programming Language:** Python 3.14
-- **Backend Framework:** Django 6.1.3 (routing, authentication, sessions, security, templates)
+- **Backend Framework:** Django 6.1.3 (routing, authentication, sessions, CSRF security, templates)
 - **Database:** MySQL (via `mysqlclient` 2.3.2)
-- **Database Operations:** Parameterized Raw SQL (no Django ORM for business data; Django's internal auth/framework tables may use built-in Django mechanisms where appropriate)
+- **Database Operations:** Parameterized Raw SQL for all business data (no Django ORM for business-data queries; Django's internal auth/framework tables may use built-in Django mechanisms where appropriate)
 - **Frontend:** HTML5, CSS3, and JavaScript
-- **Currency:** Nepalese Rupees (NPR / Rs.)
+- **Currency:** Nepalese Rupees (NPR / Rs.) with two-decimal precision
 - **IDE & Version Control:** Antigravity, Git, and GitHub
 
-## Main Functional Modules
+## Key Architectural Highlights
 
-1. **Authentication & User Management** — Login/logout, user accounts, and role-based access control (`Administrator / Cooperative Manager`, `Milk Collection Operator`, `Accountant`). Farmers do not have login accounts in the initial version.
-2. **Farmer Management** — Farmer registration with unique IDs, contact details, active/inactive status, profile view, and collection/payment history.
-3. **Milk Collection Management** — Morning and evening collections for cow and buffalo milk, quantity in litres, traceable applicable fat/SNF readings, applied rate, calculated amount (NPR), and recorded operator.
-4. **Milk Quality Testing** — Periodic (non-daily) fat and SNF testing on configurable schedules (weekly, every 15 days, monthly, or custom intervals) with full historical retention and traceability.
-5. **Milk Pricing & Rate Management** — Configurable fat/SNF-based pricing for cow and buffalo milk with historical rate configurations preserved (exact formula/chart to be finalized in Stage 2).
-6. **Payment Management** — Flexible settlement periods (daily, weekly, fortnightly, monthly, custom date ranges), full and partial payments, multiple payments, outstanding balance tracking, and farmer statements.
-7. **Dashboard** — Key daily metrics including registered/active farmers, today's cow and buffalo milk quantities, collection value, pending payments, and recent activities.
-8. **Reports** — Collection, quality test, outstanding balance, and financial reports across sessions, farmers, milk types, and custom date ranges, with browser print and PDF export support where appropriate.
+- **Multi-Tenant Isolation:** Multiple independent cooperatives share the application while keeping farmers, collections, quality tests, pricing configurations, payments, reports, and employee accounts strictly isolated per cooperative on the server side.
+- **Common Authentication & Onboarding:**
+  - Single login page supporting **username or email** and password, redirecting users to their role-appropriate dashboard.
+  - Single cooperative registration page that creates the cooperative and its initial **Administrator** inside a database transaction.
+  - Roles: `Administrator`, `Milk Collection Operator`, and `Accountant` (detailed RBAC matrix pending Stage 2 design). Farmers do not have login accounts in the initial version.
+- **Milk Collection & Pricing:** One common milk product for pricing (cow/buffalo-specific pricing is not required), morning and evening sessions, fat/SNF quality measurements, and source-code-free pricing configuration supporting both rate-chart and mathematical-formula methods.
+- **Flexible Quality Testing:** Manually initiated by the cooperative at flexible intervals (daily, every few days, weekly, every 15 days, monthly, or as needed), capable of establishing new pricing periods.
+
+## Main Functional Modules (Planned)
+
+1. **Authentication & Cooperative Onboarding** — Common login/logout, password change, account activation/deactivation, transactional cooperative registration, and cooperative employee management.
+2. **Farmer Management** — Farmer registration with unique IDs per cooperative, contact details, active/inactive status, profiles, and history.
+3. **Milk Collection Management** — Morning/evening session entries, milk quantity, applicable quality measurements, automatic amount calculation, applied rate snapshot, and operator tracking.
+4. **Quality Testing Management** — Manually initiated testing with flexible intervals and historical record retention (exact lab inputs and validity rules pending design).
+5. **Milk Pricing & Rate Management** — Configurable rate-chart and mathematical-formula pricing for a single common milk product, preserving historical rates.
+6. **Payment Management** — Flexible payment periods, full and partial payments, multiple payments, outstanding balance tracking, statements, and double-settlement prevention.
+7. **Dashboard & Reports** — Tenant-isolated cooperative metrics, collection summaries, quality reports, payment statements, outstanding balances, and financial reports (with print/PDF support where appropriate).
 
 ## Current Development Status
 
-- **Current Stage:** Stage 1 (Project Initialization and Documentation) — *Requirements and documentation baseline established; ready for Stage 2 (Requirements Analysis and System Design).*
-- Python virtual environment (`venv`) created and activated (`Python 3.14.5`).
-- `Django 6.1.3` and `mysqlclient 2.3.2` installed.
-- Django project initialized with `django-admin startproject config .`.
-- `python manage.py check` passes with no issues.
-- Git repository initialized on the `main` branch.
-- Application code and MySQL database tables have **not** been implemented yet (`config/settings.py` still uses the default SQLite placeholder until Stage 3).
+- **Current Stage:** Stage 1 (Project Initialization and Documentation) — *Architecture and requirements synchronized; ready for Stage 2 design.*
+- Python 3.14 virtual environment (`venv`), `Django 6.1.3`, and `mysqlclient 2.3.2` installed.
+- Django baseline initialized (`django-admin startproject config .`); `python manage.py check` passes.
+- Git repository initialized on `main`.
+- **Not yet implemented:** MySQL tables, migrations, login/registration screens, RBAC matrix, and application modules remain pending. `config/settings.py` still holds Django's default SQLite placeholder until Stage 3.
 
 ## Project Structure
 
 ```text
 DairyTrack/
-├── AGENTS.md           # Mandatory rules and guidelines for AI coding agents
-├── README.md           # Project overview, stack, modules, and setup guide
+├── AGENTS.md           # Mandatory rules and architectural constraints for AI agents
+├── README.md           # Project overview, stack, architecture, and status
 ├── manage.py           # Django management utility
-├── config/             # Core Django configuration (unchanged baseline)
-└── docs/               # Project planning, specs, database design, tasks, changelog
+├── config/             # Baseline Django configuration (unchanged)
+└── docs/               # Planning, specifications, database architecture, tasks, changelog
     ├── CHANGELOG.md
     ├── DATABASE.md
     ├── PLAN.md
@@ -55,28 +62,28 @@ DairyTrack/
 
 *(A local `venv/` directory and `.git/` repository also exist at the project root.)*
 
-## Setup Instructions
+## Setup & Verification
 
 1. **Activate the virtual environment** (Windows PowerShell):
    ```powershell
    .\venv\Scripts\Activate.ps1
    ```
-2. **Verify the Django project configuration**:
+2. **Verify Django baseline**:
    ```powershell
    python manage.py check
    ```
-3. **Start the local development server** (when testing):
+3. **Run local server** (during development):
    ```powershell
    python manage.py runserver
    ```
 
-*(MySQL database creation and configuration steps will be added here in Stage 3.)*
+*(MySQL database creation and configuration instructions will be added in Stage 3.)*
 
 ## Documentation Index
 
-- [AGENTS.md](AGENTS.md) — Coding rules, raw SQL requirement, and workflow for AI agents
-- [docs/PLAN.md](docs/PLAN.md) — Project objectives and 8-stage development roadmap
-- [docs/SPEC.md](docs/SPEC.md) — Functional requirements, user roles, business rules, and constraints
-- [docs/TASKS.md](docs/TASKS.md) — Stage-wise development checklist
-- [docs/DATABASE.md](docs/DATABASE.md) — Preliminary MySQL schema design, relationships, and pending decisions
-- [docs/CHANGELOG.md](docs/CHANGELOG.md) — Versioned record of project changes
+- [AGENTS.md](AGENTS.md) — Coding rules, tenant isolation, and raw SQL requirements
+- [docs/PLAN.md](docs/PLAN.md) — Project objectives and 8-stage roadmap
+- [docs/SPEC.md](docs/SPEC.md) — Approved requirements, pending design items, and future scope
+- [docs/TASKS.md](docs/TASKS.md) — Completed decisions, pending design tasks, and implementation checklist
+- [docs/DATABASE.md](docs/DATABASE.md) — Multi-tenant database architecture and pending schema decisions
+- [docs/CHANGELOG.md](docs/CHANGELOG.md) — History of requirements and architectural changes
