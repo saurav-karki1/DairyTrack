@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] - 2026-11-26 (Dashboard & Main Navigation UI — Frontend Only)
+
+### Added
+- Implemented frontend-only Dashboard & Main Navigation UI using Django Templates, HTML5, CSS3, and Vanilla JavaScript:
+  - `dashboard/__init__.py`, `dashboard/views.py`, `dashboard/urls.py` — 6 views (dashboard + 5 module placeholders) with clearly labeled `DUMMY_DATA` (summary cards, recent collection rows, recent payment rows, 7-day chart data) for later MySQL replacement.
+  - `templates/base_app.html` — shared administrator layout: fixed sidebar (DairyTrack SVG logo, 6 nav items with inline SVG icons, active/hover states, collapse button), topnav (breadcrumb, profile dropdown with My Profile + Logout — UI only), and `{% block content %}` area.
+  - `templates/dashboard/dashboard.html` — 6 summary cards (Total Farmers, Today's Milk Collection, Morning Collection, Evening Collection, Total Payments, Outstanding Dues), morning vs evening bar chart and today's split doughnut via Chart.js CDN, recent milk collection table, recent payment activity table.
+  - `templates/dashboard/placeholder.html` — reusable "Planned — Backend implementation coming soon" page for Farmers, Daily Milk Collection, Fat & SNF Test, Payments & Dues, and Reports modules.
+  - `static/css/app.css` — full responsive application stylesheet: sidebar (fixed 260px desktop, collapsed 72px, off-canvas mobile drawer), topnav (60px sticky), 6-card grid, charts, tables, status badges, placeholder page, breakpoints at ≤900px and ≤600px. Reuses `auth.css` brand tokens (`--brand-primary: #166534`).
+  - `static/js/app.js` — sidebar collapse/expand (desktop, persisted to `localStorage`), mobile off-canvas drawer with overlay, profile dropdown toggle (Escape key support), active nav detection by URL path.
+- Registered 6 named URL routes: `dashboard` (`/dashboard/`), `farmers` (`/farmers/`), `milk_collection` (`/milk-collection/`), `fat_snf_test` (`/fat-snf-test/`), `payments_dues` (`/payments-dues/`), `reports` (`/reports/`).
+- Wired `dashboard.urls` into `config/urls.py` (preserving `/login/`, `/register/`, and `/` → login redirect).
+
+### Changed
+- Updated `docs/PLAN.md` to mark Stage 4B (Dashboard & Navigation UI) as Completed and renamed the backend stage to 4C.
+- Updated `docs/TASKS.md` with completed Stage 4B checklist and new Stage 4C pending tasks.
+- Updated `README.md` to reflect current development status and project structure.
+
 ## [0.4.0] - 2026-11-26 (Authentication UI — Frontend Only)
 
 ### Added

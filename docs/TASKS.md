@@ -48,12 +48,28 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 
 ---
 
-## Stage 4B: Backend Authentication & Application Foundation *(PENDING)*
+## Stage 4B: Dashboard & Main Navigation UI — Frontend Only *(Completed)*
+- [x] Create `dashboard/` Django app (`__init__.py`, `views.py`, `urls.py`) with 6 views: dashboard + 5 module placeholders
+- [x] Define `DUMMY_DATA` (summary cards, recent collection rows, recent payment rows, 7-day chart data) in `dashboard/views.py` — clearly labeled for replacement with real MySQL queries
+- [x] Register 6 named URL routes: `dashboard`, `farmers`, `milk_collection`, `fat_snf_test`, `payments_dues`, `reports`
+- [x] Wire `dashboard.urls` into `config/urls.py` (preserving `/login/`, `/register/`, and `/` → login redirect)
+- [x] Create `templates/base_app.html` — shared layout: fixed sidebar, topnav, and `{% block content %}` area
+- [x] Build sidebar with DairyTrack SVG logo, 6 nav items with inline SVG icons, active state, hover states, and collapse button
+- [x] Build topnav with hamburger/collapse toggle, breadcrumb, and administrator profile dropdown (My Profile + Logout — UI only)
+- [x] Create `templates/dashboard/dashboard.html` — 6 summary cards, morning vs evening bar chart + today's split doughnut (Chart.js CDN), recent milk collection table, recent payment activity table
+- [x] Create `templates/dashboard/placeholder.html` — reusable placeholder for Farmers, Milk Collection, Fat/SNF, Payments, Reports modules
+- [x] Create `static/css/app.css` — full responsive application stylesheet (sidebar desktop/tablet/mobile, topnav, cards, charts, tables, badges, placeholders, breakpoints ≤900px and ≤600px)
+- [x] Create `static/js/app.js` — sidebar collapse/expand (desktop), mobile off-canvas drawer, profile dropdown toggle, active nav detection, localStorage state persistence
+- [x] Verify `python manage.py check` passes; confirm all 6 URL routes return 200 and existing auth pages remain functional
+
+---
+
+## Stage 4C: Backend Authentication & Application Foundation *(PENDING)*
 - [ ] Implement backend login verification (username or email + password) using Django authentication and sessions
 - [ ] Implement backend cooperative registration using an atomic database transaction (cooperative + initial Administrator)
 - [ ] Implement logout, password change, and redirect to the administrator dashboard
 - [ ] Implement server-side tenant isolation (`cooperative_id`) helpers/decorators
-- [ ] Build base HTML5/CSS3/JS administrator dashboard layout and navigation
+- [ ] Connect dashboard summary cards and tables to real MySQL queries (replace DUMMY_DATA)
 
 ---
 

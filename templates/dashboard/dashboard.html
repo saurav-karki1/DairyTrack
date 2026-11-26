@@ -1,0 +1,297 @@
+{% extends "base_app.html" %}
+{% load static %}
+
+{% block page_title %}Dashboard{% endblock %}
+
+{% block extra_head %}
+  <!-- Chart.js via CDN — no npm, no build step required -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-wrapper">
+
+  <!-- ===== PAGE HEADER ===== -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-heading">Dashboard</h1>
+      <p class="page-subheading">Welcome back, Administrator. Here is today's overview.</p>
+    </div>
+    <div class="page-header-meta">
+      <span class="date-badge" id="currentDate"></span>
+    </div>
+  </div>
+
+  <!-- ===== SUMMARY CARDS ===== -->
+  <!-- DUMMY_DATA: All card values come from dashboard/views.py DUMMY_SUMMARY_CARDS -->
+  <section class="cards-grid" aria-label="Summary statistics">
+
+    <div class="summary-card card-green" id="card-total-farmers">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value">{{ cards.total_farmers }}</div>
+        <div class="card-label">Total Farmers</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-teal" id="card-today-collection">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 2h8l1 5H7L8 2z"/><path d="M7 7c0 7 2 11 5 13 3-2 5-6 5-13"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value">{{ cards.today_collection_litres }}<span class="card-unit">L</span></div>
+        <div class="card-label">Today's Milk Collection</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-amber" id="card-morning-collection">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/>
+          <line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/>
+          <line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value">{{ cards.morning_collection }}<span class="card-unit">L</span></div>
+        <div class="card-label">Morning Collection</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-indigo" id="card-evening-collection">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value">{{ cards.evening_collection }}<span class="card-unit">L</span></div>
+        <div class="card-label">Evening Collection</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-emerald" id="card-total-payments">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value"><span class="card-currency">NPR</span> {{ cards.total_payments_npr|floatformat:"0" }}</div>
+        <div class="card-label">Total Payments</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-rose" id="card-outstanding-dues">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value"><span class="card-currency">NPR</span> {{ cards.outstanding_dues_npr|floatformat:"0" }}</div>
+        <div class="card-label">Outstanding Dues</div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ===== CHARTS ROW ===== -->
+  <!-- DUMMY_DATA: Chart data from dashboard/views.py DUMMY_CHART_DATA (JSON) -->
+  <section class="charts-row" aria-label="Collection overview charts">
+
+    <div class="chart-card chart-main">
+      <div class="chart-card-header">
+        <h2 class="chart-title">Morning vs Evening Collection</h2>
+        <span class="chart-subtitle">Last 7 days (litres)</span>
+      </div>
+      <div class="chart-container">
+        <canvas id="collectionChart" aria-label="Morning vs Evening milk collection chart" role="img"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-card chart-side">
+      <div class="chart-card-header">
+        <h2 class="chart-title">Today's Split</h2>
+        <span class="chart-subtitle">Morning vs Evening</span>
+      </div>
+      <div class="chart-container chart-doughnut-wrap">
+        <canvas id="splitChart" aria-label="Today morning vs evening split doughnut chart" role="img"></canvas>
+      </div>
+      <div class="doughnut-legend">
+        <div class="legend-item"><span class="legend-dot dot-morning"></span>Morning: {{ cards.morning_collection }}L</div>
+        <div class="legend-item"><span class="legend-dot dot-evening"></span>Evening: {{ cards.evening_collection }}L</div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ===== TABLES ROW ===== -->
+  <section class="tables-row" aria-label="Recent activity tables">
+
+    <!-- Recent Milk Collection Table -->
+    <!-- DUMMY_DATA: Rows from dashboard/views.py DUMMY_RECENT_COLLECTION -->
+    <div class="table-card">
+      <div class="table-card-header">
+        <h2 class="table-title">Recent Milk Collection</h2>
+        <a href="{% url 'milk_collection' %}" class="table-view-all">View All</a>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table" id="recentCollectionTable">
+          <thead>
+            <tr>
+              <th scope="col">Farmer Name</th>
+              <th scope="col">Session</th>
+              <th scope="col">Quantity</th>
+              <th scope="col">Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in recent_collection %}
+            <tr>
+              <td class="farmer-name-cell">{{ row.farmer_name }}</td>
+              <td>
+                <span class="badge {% if row.time == 'Morning' %}badge-morning{% else %}badge-evening{% endif %}">
+                  {{ row.time }}
+                </span>
+              </td>
+              <td class="quantity-cell">{{ row.quantity }} L</td>
+              <td class="date-cell">{{ row.date }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Recent Payment Activity Table -->
+    <!-- DUMMY_DATA: Rows from dashboard/views.py DUMMY_RECENT_PAYMENTS -->
+    <div class="table-card">
+      <div class="table-card-header">
+        <h2 class="table-title">Recent Payment Activity</h2>
+        <a href="{% url 'payments_dues' %}" class="table-view-all">View All</a>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table" id="recentPaymentsTable">
+          <thead>
+            <tr>
+              <th scope="col">Farmer Name</th>
+              <th scope="col">Amount (NPR)</th>
+              <th scope="col">Date</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in recent_payments %}
+            <tr>
+              <td class="farmer-name-cell">{{ row.farmer_name }}</td>
+              <td class="amount-cell">{{ row.amount_npr|floatformat:"0" }}</td>
+              <td class="date-cell">{{ row.date }}</td>
+              <td>
+                <span class="badge {% if row.status == 'Paid' %}badge-paid{% else %}badge-pending{% endif %}">
+                  {{ row.status }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+</div><!-- /.dashboard-wrapper -->
+{% endblock %}
+
+{% block extra_scripts %}
+<!-- Pass DUMMY_DATA chart data from Python view to JavaScript safely using json_script -->
+{{ chart_data_json|json_script:"chartDataJson" }}
+<script>
+  // Initialize charts using DUMMY_DATA embedded above.
+  // Replace chart_data_json with real DB query results in the backend stage.
+  (function () {
+    const raw = document.getElementById('chartDataJson');
+    if (!raw) return;
+    const data = JSON.parse(raw.textContent);
+
+    // --- Bar chart: Morning vs Evening over 7 days ---
+    const ctx1 = document.getElementById('collectionChart');
+    if (ctx1 && window.Chart) {
+      new Chart(ctx1, {
+        type: 'bar',
+        data: {
+          labels: data.labels,
+          datasets: [
+            {
+              label: 'Morning (L)',
+              data: data.morning,
+              backgroundColor: 'rgba(22, 101, 52, 0.75)',
+              borderRadius: 5,
+              borderSkipped: false,
+            },
+            {
+              label: 'Evening (L)',
+              data: data.evening,
+              backgroundColor: 'rgba(21, 128, 61, 0.40)',
+              borderRadius: 5,
+              borderSkipped: false,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top' }, tooltip: { mode: 'index', intersect: false } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } },
+          },
+        },
+      });
+    }
+
+    // --- Doughnut chart: Today's morning vs evening split ---
+    const ctx2 = document.getElementById('splitChart');
+    if (ctx2 && window.Chart) {
+      const morningVal = parseFloat('{{ cards.morning_collection }}');
+      const eveningVal = parseFloat('{{ cards.evening_collection }}');
+      new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+          labels: ['Morning', 'Evening'],
+          datasets: [{
+            data: [morningVal, eveningVal],
+            backgroundColor: ['rgba(22, 101, 52, 0.85)', 'rgba(21, 128, 61, 0.40)'],
+            borderColor: ['#166534', '#15803d'],
+            borderWidth: 2,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '68%',
+          plugins: { legend: { display: false } },
+        },
+      });
+    }
+
+    // Show current date in the header badge
+    const dateBadge = document.getElementById('currentDate');
+    if (dateBadge) {
+      dateBadge.textContent = new Date().toLocaleDateString('en-US', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+    }
+  })();
+</script>
+{% endblock %}

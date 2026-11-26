@@ -1,0 +1,205 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block page_title %}Dashboard{% endblock %} — DairyTrack</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{% static 'css/app.css' %}" />
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="sidebar" id="sidebar" role="navigation" aria-label="Main navigation">
+    <!-- Sidebar brand -->
+    <div class="sidebar-brand">
+      <div class="sidebar-logo" aria-hidden="true">
+        <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="18" cy="18" r="18" fill="#166534"/>
+          <path d="M10 22c0-4.4 3.6-8 8-8s8 3.6 8 8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+          <ellipse cx="18" cy="22" rx="5" ry="3.5" fill="#fff" fill-opacity=".9"/>
+          <path d="M14 14.5V12m8 2.5V12" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="sidebar-brand-text">
+        <span class="sidebar-brand-name">DairyTrack</span>
+        <span class="sidebar-brand-tagline">Cooperative Manager</span>
+      </div>
+      <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar" title="Collapse sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 18l-6-6 6-6"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Nav items -->
+    <nav class="sidebar-nav">
+      <ul>
+        <!-- Dashboard -->
+        <li class="nav-item {% if active_nav == 'dashboard' %}active{% endif %}">
+          <a href="{% url 'dashboard' %}" class="nav-link" title="Dashboard">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+            </span>
+            <span class="nav-label">Dashboard</span>
+          </a>
+        </li>
+
+        <!-- Farmers -->
+        <li class="nav-item {% if active_nav == 'farmers' %}active{% endif %}">
+          <a href="{% url 'farmers' %}" class="nav-link" title="Farmers">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+              </svg>
+            </span>
+            <span class="nav-label">Farmers</span>
+          </a>
+        </li>
+
+        <!-- Daily Milk Collection -->
+        <li class="nav-item {% if active_nav == 'milk_collection' %}active{% endif %}">
+          <a href="{% url 'milk_collection' %}" class="nav-link" title="Daily Milk Collection">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 2h8l1 5H7L8 2z"/>
+                <path d="M7 7c0 7 2 11 5 13 3-2 5-6 5-13"/>
+              </svg>
+            </span>
+            <span class="nav-label">Daily Milk Collection</span>
+          </a>
+        </li>
+
+        <!-- Fat & SNF Test -->
+        <li class="nav-item {% if active_nav == 'fat_snf_test' %}active{% endif %}">
+          <a href="{% url 'fat_snf_test' %}" class="nav-link" title="Fat &amp; SNF Test">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2v-4M9 21H5a2 2 0 0 1-2-2v-4m0 0h18"/>
+              </svg>
+            </span>
+            <span class="nav-label">Fat &amp; SNF Test</span>
+          </a>
+        </li>
+
+        <!-- Payments & Dues -->
+        <li class="nav-item {% if active_nav == 'payments_dues' %}active{% endif %}">
+          <a href="{% url 'payments_dues' %}" class="nav-link" title="Payments &amp; Dues">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
+                <line x1="1" y1="10" x2="23" y2="10"/>
+              </svg>
+            </span>
+            <span class="nav-label">Payments &amp; Dues</span>
+          </a>
+        </li>
+
+        <!-- Reports -->
+        <li class="nav-item {% if active_nav == 'reports' %}active{% endif %}">
+          <a href="{% url 'reports' %}" class="nav-link" title="Reports">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+                <polyline points="10 9 9 9 8 9"/>
+              </svg>
+            </span>
+            <span class="nav-label">Reports</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <!-- Sidebar footer -->
+    <div class="sidebar-footer">
+      <div class="sidebar-footer-text">
+        <span>DairyTrack v0.5</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Mobile overlay backdrop -->
+  <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
+
+  <!-- ===== MAIN WRAPPER ===== -->
+  <div class="main-wrapper" id="mainWrapper">
+
+    <!-- ===== TOP NAV ===== -->
+    <header class="topnav" role="banner">
+      <div class="topnav-left">
+        <button class="topnav-toggle" id="topnavToggle" aria-label="Toggle sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <div class="topnav-breadcrumb">
+          <span class="breadcrumb-home">DairyTrack</span>
+          <span class="breadcrumb-sep" aria-hidden="true">/</span>
+          <span class="breadcrumb-current">{{ page_title|default:"Dashboard" }}</span>
+        </div>
+      </div>
+
+      <div class="topnav-right">
+        <!-- Profile dropdown -->
+        <div class="profile-dropdown" id="profileDropdown">
+          <button class="profile-btn" id="profileBtn" aria-haspopup="true" aria-expanded="false" aria-label="Administrator menu">
+            <div class="profile-avatar" aria-hidden="true">A</div>
+            <div class="profile-info">
+              <span class="profile-name">Administrator</span>
+              <span class="profile-role">Cooperative Admin</span>
+            </div>
+            <span class="profile-caret" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </span>
+          </button>
+          <ul class="profile-menu" id="profileMenu" role="menu">
+            <li role="menuitem">
+              <a href="#" class="profile-menu-item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                </svg>
+                My Profile
+              </a>
+            </li>
+            <li role="separator" class="profile-menu-divider"></li>
+            <li role="menuitem">
+              <a href="{% url 'login' %}" class="profile-menu-item profile-logout">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                  <polyline points="16 17 21 12 16 7"/>
+                  <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+                Logout
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===== PAGE CONTENT ===== -->
+    <main class="page-content" id="pageContent">
+      {% block content %}{% endblock %}
+    </main>
+
+  </div><!-- /.main-wrapper -->
+
+  <script src="{% static 'js/app.js' %}"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

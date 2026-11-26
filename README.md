@@ -43,7 +43,8 @@ Village-level dairy cooperatives manage daily milk collection, farmer accounts, 
   - Django project initialized (`django-admin startproject config .`); `python manage.py check` passes.
   - Git repository initialized on `main`.
   - Project documentation baseline established.
-  - **Authentication UI (Frontend Only):** Implemented responsive Login (`/login/`) and Cooperative Registration (`/register/`) pages using Django templates, HTML5, CSS3, and Vanilla JS with client-side validation and password visibility toggles.
+  - **Authentication UI (Frontend Only):** Responsive Login (`/login/`) and Cooperative Registration (`/register/`) pages with Django templates, HTML5, CSS3, and Vanilla JS.
+  - **Dashboard & Navigation UI (Frontend Only):** Full administrator dashboard layout with sidebar navigation, 6 summary cards, morning/evening collection chart (Chart.js CDN), and recent activity tables — all using clearly labeled DUMMY_DATA pending MySQL integration. Five module placeholder pages implemented.
 - **Pending:**
   - **Backend authentication** (login verification, cooperative/admin DB creation, session management, password hashing) remains pending.
   - MySQL configuration (`config/settings.py` currently retains Django's default SQLite placeholder), MySQL tables, and all business modules remain pending.
@@ -52,14 +53,24 @@ Village-level dairy cooperatives manage daily milk collection, farmer accounts, 
 
 ```text
 DairyTrack/
-├── AGENTS.md           # Mandatory rules and architectural constraints for AI agents
-├── README.md           # Project overview, stack, architecture, and status
-├── manage.py           # Django management utility
-├── accounts/           # Frontend-only authentication views and URL routes
-├── config/             # Django project settings and root URL routing
-├── static/             # CSS3 and Vanilla JS assets (css/auth.css, js/auth.js)
-├── templates/          # Django HTML5 templates (accounts/base_auth.html, login.html, register.html)
-└── docs/               # Planning, specifications, database architecture, tasks, changelog
+├── AGENTS.md              # Mandatory rules and architectural constraints for AI agents
+├── README.md              # Project overview, stack, architecture, and status
+├── manage.py              # Django management utility
+├── accounts/              # Frontend-only authentication views and URL routes
+├── dashboard/             # Dashboard app: 6 views (dashboard + 5 placeholders), URL routes
+├── config/                # Django project settings and root URL routing
+├── static/
+│   ├── css/
+│   │   ├── auth.css       # Authentication pages stylesheet
+│   │   └── app.css        # Main application stylesheet (sidebar, dashboard, responsive)
+│   └── js/
+│       ├── auth.js        # Authentication pages JS (validation, password toggle)
+│       └── app.js         # Application JS (sidebar, mobile drawer, profile dropdown)
+├── templates/
+│   ├── base_app.html      # Shared admin layout: sidebar + topnav + content block
+│   ├── accounts/          # login.html, register.html, base_auth.html
+│   └── dashboard/         # dashboard.html, placeholder.html
+└── docs/                  # Planning, specifications, database architecture, tasks, changelog
     ├── CHANGELOG.md
     ├── DATABASE.md
     ├── PLAN.md
