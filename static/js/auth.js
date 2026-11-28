@@ -155,14 +155,11 @@
         }
 
         var coopName = document.getElementById("coop-name");
-        var coopRegNumber = document.getElementById("coop-reg-number");
-        var coopAddress = document.getElementById("coop-address");
         var coopContact = document.getElementById("coop-contact");
-        var coopEmail = document.getElementById("coop-email");
+        var coopAddress = document.getElementById("coop-address");
 
         var adminFullName = document.getElementById("admin-full-name");
         var adminUsername = document.getElementById("admin-username");
-        var adminEmail = document.getElementById("admin-email");
         var adminPassword = document.getElementById("admin-password");
         var adminConfirmPassword = document.getElementById("admin-confirm-password");
 
@@ -189,25 +186,13 @@
                 }
             }
 
-            // Cooperative Information validation
+            // Organization Details validation
             if (!coopName.value.trim()) {
-                fail(coopName, "Cooperative name is required.");
+                fail(coopName, "Dairy / collection center name is required.");
             } else if (coopName.value.trim().length < 3) {
-                fail(coopName, "Cooperative name must be at least 3 characters.");
+                fail(coopName, "Name must be at least 3 characters.");
             } else {
                 setFieldError(coopName, "");
-            }
-
-            if (coopRegNumber.value.trim().length > 50) {
-                fail(coopRegNumber, "Registration number must be 50 characters or fewer.");
-            } else {
-                setFieldError(coopRegNumber, "");
-            }
-
-            if (!coopAddress.value.trim()) {
-                fail(coopAddress, "Cooperative address is required.");
-            } else {
-                setFieldError(coopAddress, "");
             }
 
             var phoneVal = coopContact.value.trim();
@@ -219,16 +204,13 @@
                 setFieldError(coopContact, "");
             }
 
-            var coopEmailVal = coopEmail.value.trim();
-            if (!coopEmailVal) {
-                fail(coopEmail, "Cooperative email address is required.");
-            } else if (!EMAIL_REGEX.test(coopEmailVal)) {
-                fail(coopEmail, "Enter a valid cooperative email address.");
+            if (!coopAddress.value.trim()) {
+                fail(coopAddress, "Address is required.");
             } else {
-                setFieldError(coopEmail, "");
+                setFieldError(coopAddress, "");
             }
 
-            // Initial Administrator Information validation
+            // Administrator Details validation
             if (!adminFullName.value.trim()) {
                 fail(adminFullName, "Administrator full name is required.");
             } else {
@@ -242,15 +224,6 @@
                 fail(adminUsername, "Use 3-30 characters (letters, numbers, _, ., -; no spaces).");
             } else {
                 setFieldError(adminUsername, "");
-            }
-
-            var adminEmailVal = adminEmail.value.trim();
-            if (!adminEmailVal) {
-                fail(adminEmail, "Administrator email address is required.");
-            } else if (!EMAIL_REGEX.test(adminEmailVal)) {
-                fail(adminEmail, "Enter a valid administrator email address.");
-            } else {
-                setFieldError(adminEmail, "");
             }
 
             var passwordVal = adminPassword.value;
@@ -285,7 +258,7 @@
             showFormFeedback(
                 "success",
                 "Frontend validation passed.",
-                "Cooperative registration and initial administrator creation will be saved once backend authentication is implemented in a later stage."
+                "Organization registration and administrator account creation will be saved once backend authentication is implemented."
             );
         });
     }

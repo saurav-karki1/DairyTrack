@@ -5,50 +5,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}DairyTrack{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/auth.css' %}">
+    <link rel="stylesheet" href="{% static 'css/auth.css' %}?v=2">
 </head>
 <body class="auth-page {% block body_class %}{% endblock %}">
     <main class="auth-shell">
-        <aside class="auth-brand-panel" aria-label="DairyTrack overview">
-            <div class="brand-top">
-                <a href="{% url 'login' %}" class="brand-logo" aria-label="DairyTrack Home">
-                    <span class="brand-icon" aria-hidden="true">
-                        <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <rect width="36" height="36" rx="10" fill="rgba(255,255,255,0.16)"/>
-                            <path d="M18 7C18 7 10.5 15.2 10.5 21.1C10.5 25.46 13.86 29 18 29C22.14 29 25.5 25.46 25.5 21.1C25.5 15.2 18 7 18 7Z" fill="#FFFFFF"/>
-                            <path d="M14.5 21.5C14.5 23.7 16.05 25.5 18 25.5" stroke="#166534" stroke-width="2" stroke-linecap="round"/>
-                        </svg>
-                    </span>
-                    <span class="brand-text">
-                        <strong>DairyTrack</strong>
-                        <small>Cooperative Management</small>
-                    </span>
-                </a>
-
-                <div class="brand-copy">
-                    <span class="brand-badge">Village Dairy Cooperative System</span>
-                    <h1>Simple, accurate daily dairy operations.</h1>
-                    <p>
-                        Manage farmers, morning &amp; evening milk collections, quality testing,
-                        pricing rules, and NPR payments from one cooperative administrator workspace.
-                    </p>
-                </div>
-            </div>
-
-            <ul class="brand-highlights">
-                <li>
-                    <span class="highlight-dot" aria-hidden="true"></span>
-                    <span>One cooperative account with a single administrator login</span>
-                </li>
-                <li>
-                    <span class="highlight-dot" aria-hidden="true"></span>
-                    <span>Isolated records per registered dairy cooperative</span>
-                </li>
-                <li>
-                    <span class="highlight-dot" aria-hidden="true"></span>
-                    <span>Designed for village-level cooperatives in Nepal (NPR)</span>
-                </li>
-            </ul>
+        <aside class="auth-brand-panel" aria-label="DairyTrack branding">
+            <a href="{% url 'login' %}" class="brand-identity" aria-label="DairyTrack Home">
+                <span class="brand-icon" aria-hidden="true">
+                    <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect width="44" height="44" rx="12" fill="rgba(255,255,255,0.16)"/>
+                        <path d="M22 9C22 9 13 18.4 13 25.1C13 30.02 17.03 34 22 34C26.97 34 31 30.02 31 25.1C31 18.4 22 9 22 9Z" fill="#FFFFFF"/>
+                        <path d="M18 25.6C18 28.05 19.79 30 22 30" stroke="#166534" stroke-width="2.2" stroke-linecap="round"/>
+                    </svg>
+                </span>
+                <span class="brand-name">DairyTrack</span>
+                <span class="brand-tagline">Dairy Collection &amp; Cooperative Management</span>
+            </a>
         </aside>
 
         <section class="auth-form-panel" aria-label="Authentication form">
@@ -58,7 +30,6 @@
         </section>
     </main>
 
-    <script src="{% static 'js/auth.js' %}" defer></script>
+    <script src="{% static 'js/auth.js' %}?v=2" defer></script>
 </body>
 </html>
-

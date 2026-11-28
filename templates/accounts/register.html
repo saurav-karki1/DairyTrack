@@ -1,6 +1,6 @@
 {% extends "accounts/base_auth.html" %}
 
-{% block title %}Cooperative Registration | DairyTrack{% endblock %}
+{% block title %}Register | DairyTrack{% endblock %}
 
 {% block body_class %}auth-page--register{% endblock %}
 
@@ -10,8 +10,8 @@
         <span class="mobile-brand-mark">DT</span>
         <span class="mobile-brand-name">DairyTrack</span>
     </div>
-    <h2>Cooperative Registration</h2>
-    <p>Register your dairy cooperative and create its initial administrator account.</p>
+    <h2>Organization Registration</h2>
+    <p>Register your dairy or collection center and create an administrator account.</p>
 </header>
 
 <div id="form-feedback" class="alert" role="alert" aria-live="polite" hidden>
@@ -21,37 +21,25 @@
     </div>
 </div>
 
-<!-- Frontend UI only: backend cooperative registration will be connected in a later stage. -->
+<!-- Frontend UI only: backend registration will be connected in a later stage. -->
 <form id="register-form" class="auth-form" method="post" action="{% url 'register' %}" novalidate>
     {% csrf_token %}
 
     <fieldset class="form-section">
-        <legend>Cooperative Information</legend>
+        <legend>Organization Details</legend>
 
         <div class="form-grid">
             <div class="form-group form-group--full">
-                <label for="coop-name">Cooperative Name <span class="required-mark" aria-hidden="true">*</span></label>
+                <label for="coop-name">Dairy / Collection Center Name <span class="required-mark" aria-hidden="true">*</span></label>
                 <input
                     type="text"
                     id="coop-name"
                     name="cooperative_name"
-                    placeholder="e.g. Shree Janakalyan Dugdha Utpadak Sahakari"
+                    placeholder="e.g. Janakalyan Dairy Collection Center"
                     required
                     aria-describedby="coop-name-error"
                 >
                 <p class="field-error" id="coop-name-error" aria-live="polite"></p>
-            </div>
-
-            <div class="form-group">
-                <label for="coop-reg-number">Registration Number <span class="optional-label">(Optional)</span></label>
-                <input
-                    type="text"
-                    id="coop-reg-number"
-                    name="registration_number"
-                    placeholder="e.g. REG-2081-045"
-                    aria-describedby="coop-reg-number-error"
-                >
-                <p class="field-error" id="coop-reg-number-error" aria-live="polite"></p>
             </div>
 
             <div class="form-group">
@@ -67,39 +55,26 @@
                 <p class="field-error" id="coop-contact-error" aria-live="polite"></p>
             </div>
 
-            <div class="form-group form-group--full">
+            <div class="form-group">
                 <label for="coop-address">Address <span class="required-mark" aria-hidden="true">*</span></label>
                 <input
                     type="text"
                     id="coop-address"
                     name="address"
-                    placeholder="e.g. Ward 4, Panchkhal, Kavrepalanchok"
+                    placeholder="e.g. Ward 4, Panchkhal, Kavre"
                     required
                     aria-describedby="coop-address-error"
                 >
                 <p class="field-error" id="coop-address-error" aria-live="polite"></p>
             </div>
-
-            <div class="form-group form-group--full">
-                <label for="coop-email">Cooperative Email Address <span class="required-mark" aria-hidden="true">*</span></label>
-                <input
-                    type="email"
-                    id="coop-email"
-                    name="cooperative_email"
-                    placeholder="e.g. info@janakalyandairy.org.np"
-                    required
-                    aria-describedby="coop-email-error"
-                >
-                <p class="field-error" id="coop-email-error" aria-live="polite"></p>
-            </div>
         </div>
     </fieldset>
 
     <fieldset class="form-section">
-        <legend>Initial Administrator Information</legend>
+        <legend>Administrator Details</legend>
 
         <div class="form-grid">
-            <div class="form-group form-group--full">
+            <div class="form-group">
                 <label for="admin-full-name">Full Name <span class="required-mark" aria-hidden="true">*</span></label>
                 <input
                     type="text"
@@ -125,20 +100,6 @@
                     aria-describedby="admin-username-error"
                 >
                 <p class="field-error" id="admin-username-error" aria-live="polite"></p>
-            </div>
-
-            <div class="form-group">
-                <label for="admin-email">Email Address <span class="required-mark" aria-hidden="true">*</span></label>
-                <input
-                    type="email"
-                    id="admin-email"
-                    name="admin_email"
-                    autocomplete="email"
-                    placeholder="e.g. ram@janakalyandairy.org.np"
-                    required
-                    aria-describedby="admin-email-error"
-                >
-                <p class="field-error" id="admin-email-error" aria-live="polite"></p>
             </div>
 
             <div class="form-group">
@@ -212,12 +173,11 @@
     </fieldset>
 
     <button type="submit" class="btn btn-primary btn-block">
-        <span>Register Cooperative</span>
+        <span>Register</span>
     </button>
 </form>
 
 <footer class="auth-footer">
-    <p>Already have a cooperative account? <a href="{% url 'login' %}">Back to Login</a></p>
+    <p>Already have an account? <a href="{% url 'login' %}">Back to Login</a></p>
 </footer>
 {% endblock %}
-

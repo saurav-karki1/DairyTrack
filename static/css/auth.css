@@ -55,121 +55,68 @@ body.auth-page {
 
 .auth-shell {
     width: 100%;
-    max-width: 1040px;
+    max-width: 960px;
+    min-height: 480px;
     background: var(--bg-surface);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-shell);
     border: 1px solid rgba(15, 23, 42, 0.07);
     overflow: hidden;
     display: grid;
-    grid-template-columns: 380px 1fr;
+    grid-template-columns: 340px 1fr;
     animation: fadeSlideUp 320ms ease-out;
 }
 
 .auth-page--register .auth-shell {
-    max-width: 1120px;
+    max-width: 1040px;
 }
 
 /* Left Brand Panel */
 .auth-brand-panel {
     background: linear-gradient(155deg, #14532d 0%, #166534 55%, #1e7e45 100%);
     color: #ffffff;
-    padding: 36px 32px;
+    padding: 40px 32px;
     display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 32px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
 }
 
-.brand-logo {
-    display: inline-flex;
+.brand-identity,
+.brand-identity:visited {
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     text-decoration: none;
-    color: inherit;
+    color: #ffffff;
     transition: opacity var(--transition-fast);
 }
 
-.brand-logo:hover {
+.brand-identity:hover {
     opacity: 0.92;
 }
 
 .brand-icon svg {
-    width: 40px;
-    height: 40px;
+    width: 56px;
+    height: 56px;
     display: block;
 }
 
-.brand-text {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.15;
-}
-
-.brand-text strong {
-    font-size: 1.25rem;
-    letter-spacing: -0.02em;
-}
-
-.brand-text small {
-    font-size: 0.78rem;
-    color: rgba(255, 255, 255, 0.8);
-}
-
-.brand-copy {
-    margin-top: 28px;
-}
-
-.brand-badge {
-    display: inline-block;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    margin-bottom: 14px;
-}
-
-.brand-copy h1 {
-    margin: 0 0 12px;
+.brand-name {
     font-size: 1.75rem;
-    line-height: 1.25;
+    font-weight: 700;
     letter-spacing: -0.02em;
+    line-height: 1.15;
+    color: #ffffff;
 }
 
-.brand-copy p {
+.brand-tagline {
     margin: 0;
-    font-size: 0.94rem;
-    color: rgba(255, 255, 255, 0.88);
-}
-
-.brand-highlights {
-    list-style: none;
-    margin: 0;
-    padding: 20px 0 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.18);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    font-size: 0.88rem;
-    color: rgba(255, 255, 255, 0.92);
-}
-
-.brand-highlights li {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-}
-
-.highlight-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #86efac;
-    margin-top: 7px;
-    flex-shrink: 0;
+    max-width: 240px;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.86);
 }
 
 /* Right Form Panel */
@@ -529,26 +476,23 @@ body.auth-page {
 
 /* Tablet Layout */
 @media (max-width: 900px) {
-    .auth-shell {
+    .auth-shell,
+    .auth-page--register .auth-shell {
         grid-template-columns: 1fr;
-        max-width: 660px;
+        max-width: 640px;
     }
 
     .auth-brand-panel {
-        padding: 26px 28px;
-        gap: 18px;
+        padding: 28px 24px;
     }
 
-    .brand-copy {
-        margin-top: 16px;
+    .brand-icon svg {
+        width: 44px;
+        height: 44px;
     }
 
-    .brand-copy h1 {
+    .brand-name {
         font-size: 1.45rem;
-    }
-
-    .brand-highlights {
-        display: none;
     }
 
     .auth-form-panel {
