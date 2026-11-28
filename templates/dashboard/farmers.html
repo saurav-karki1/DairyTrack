@@ -26,14 +26,6 @@
     </div>
   </div>
 
-  <!-- ===== UI-ONLY STATUS NOTICE ===== -->
-  <div class="ui-notice-banner" role="note">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
-    </svg>
-    <span><strong>UI Preview Mode:</strong> Showing sample farmer records. MySQL persistence via parameterized raw SQL will be connected once the database stage is completed.</span>
-  </div>
-
   <!-- ===== ACTION FEEDBACK BANNER ===== -->
   <div id="farmerFeedback" class="app-alert" role="status" aria-live="polite" hidden>
     <span id="farmerFeedbackText"></span>
@@ -148,6 +140,7 @@
     </div>
 
     <form id="farmerForm" class="modal-form" novalidate>
+      {% csrf_token %}
       <input type="hidden" id="editingFarmerId" value="" />
 
       <div class="modal-id-row" id="editFarmerIdRow" hidden>
@@ -263,7 +256,7 @@
     <div class="modal-body">
       <div class="delete-warning-box">
         <p>Are you sure you want to remove <strong id="deleteFarmerName"></strong> (<span id="deleteFarmerId"></span>)?</p>
-        <p class="delete-warning-note">In the live database version, deleting a farmer will be restricted or logged appropriately to preserve milk collection and payment history.</p>
+        <p class="delete-warning-note">This action will permanently remove the farmer record if no linked collections or tests exist.</p>
       </div>
     </div>
 

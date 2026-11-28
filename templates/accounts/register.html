@@ -21,7 +21,16 @@
     </div>
 </div>
 
-<!-- Frontend UI only: backend registration will be connected in a later stage. -->
+{% if success %}
+<div style="margin-bottom:1rem;padding:.75rem 1rem;background:#f0fdf4;border:1px solid #86efac;border-radius:.5rem;color:#166534;font-size:.875rem;">
+    ✓ Registration successful! <a href="{% url 'login' %}" style="color:#166534;font-weight:600;">Sign in now →</a>
+</div>
+{% endif %}
+{% if errors.general %}
+<div style="margin-bottom:1rem;padding:.75rem 1rem;background:#fef2f2;border:1px solid #fca5a5;border-radius:.5rem;color:#991b1b;font-size:.875rem;">
+    {{ errors.general }}
+</div>
+{% endif %}
 <form id="register-form" class="auth-form" method="post" action="{% url 'register' %}" novalidate>
     {% csrf_token %}
 
@@ -34,11 +43,13 @@
                 <input
                     type="text"
                     id="coop-name"
-                    name="cooperative_name"
+                    name="org_name"
+                    value="{{ form_data.org_name|default:'' }}"
                     placeholder="e.g. Janakalyan Dairy Collection Center"
                     required
                     aria-describedby="coop-name-error"
                 >
+                {% if errors.org_name %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.org_name }}</p>{% endif %}
                 <p class="field-error" id="coop-name-error" aria-live="polite"></p>
             </div>
 
@@ -48,10 +59,12 @@
                     type="tel"
                     id="coop-contact"
                     name="contact_number"
+                    value="{{ form_data.contact_number|default:'' }}"
                     placeholder="e.g. 9841234567"
                     required
                     aria-describedby="coop-contact-error"
                 >
+                {% if errors.contact_number %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.contact_number }}</p>{% endif %}
                 <p class="field-error" id="coop-contact-error" aria-live="polite"></p>
             </div>
 
@@ -61,10 +74,12 @@
                     type="text"
                     id="coop-address"
                     name="address"
+                    value="{{ form_data.address|default:'' }}"
                     placeholder="e.g. Ward 4, Panchkhal, Kavre"
                     required
                     aria-describedby="coop-address-error"
                 >
+                {% if errors.address %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.address }}</p>{% endif %}
                 <p class="field-error" id="coop-address-error" aria-live="polite"></p>
             </div>
         </div>
@@ -79,12 +94,14 @@
                 <input
                     type="text"
                     id="admin-full-name"
-                    name="admin_full_name"
+                    name="full_name"
+                    value="{{ form_data.full_name|default:'' }}"
                     autocomplete="name"
                     placeholder="e.g. Ram Bahadur Thapa"
                     required
                     aria-describedby="admin-full-name-error"
                 >
+                {% if errors.full_name %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.full_name }}</p>{% endif %}
                 <p class="field-error" id="admin-full-name-error" aria-live="polite"></p>
             </div>
 
@@ -93,12 +110,14 @@
                 <input
                     type="text"
                     id="admin-username"
-                    name="admin_username"
+                    name="username"
+                    value="{{ form_data.username|default:'' }}"
                     autocomplete="username"
                     placeholder="e.g. ram_admin"
                     required
                     aria-describedby="admin-username-error"
                 >
+                {% if errors.username %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.username }}</p>{% endif %}
                 <p class="field-error" id="admin-username-error" aria-live="polite"></p>
             </div>
 

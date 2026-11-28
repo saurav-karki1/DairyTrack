@@ -155,10 +155,10 @@
         <!-- Profile dropdown -->
         <div class="profile-dropdown" id="profileDropdown">
           <button class="profile-btn" id="profileBtn" aria-haspopup="true" aria-expanded="false" aria-label="Administrator menu">
-            <div class="profile-avatar" aria-hidden="true">A</div>
+            <div class="profile-avatar" aria-hidden="true">{{ admin.full_name|first|upper|default:"A" }}</div>
             <div class="profile-info">
-              <span class="profile-name">Administrator</span>
-              <span class="profile-role">Cooperative Admin</span>
+              <span class="profile-name">{{ admin.full_name|default:"Administrator" }}</span>
+              <span class="profile-role">{{ cooperative_name|default:"Cooperative Admin" }}</span>
             </div>
             <span class="profile-caret" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -178,7 +178,7 @@
             </li>
             <li role="separator" class="profile-menu-divider"></li>
             <li role="menuitem">
-              <a href="{% url 'login' %}" class="profile-menu-item profile-logout">
+              <a href="{% url 'logout' %}" class="profile-menu-item profile-logout">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
                   <polyline points="16 17 21 12 16 7"/>

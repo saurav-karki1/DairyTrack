@@ -105,7 +105,6 @@
         attachLiveClear(form);
 
         form.addEventListener("submit", function (event) {
-            event.preventDefault();
             clearFormFeedback();
 
             var identifier = identifierInput.value.trim();
@@ -113,10 +112,7 @@
             var firstInvalid = null;
 
             if (!identifier) {
-                setFieldError(identifierInput, "Please enter your username or email address.");
-                firstInvalid = firstInvalid || identifierInput;
-            } else if (identifier.indexOf("@") !== -1 && !EMAIL_REGEX.test(identifier)) {
-                setFieldError(identifierInput, "Please enter a valid email address.");
+                setFieldError(identifierInput, "Please enter your username.");
                 firstInvalid = firstInvalid || identifierInput;
             } else {
                 setFieldError(identifierInput, "");
@@ -130,6 +126,7 @@
             }
 
             if (firstInvalid) {
+                event.preventDefault();
                 showFormFeedback(
                     "error",
                     "Please check your login details.",
@@ -138,13 +135,6 @@
                 firstInvalid.focus();
                 return;
             }
-
-            // Frontend-only stage: do not fake a real login.
-            showFormFeedback(
-                "success",
-                "Frontend validation passed.",
-                "Backend authentication is not connected yet and will be implemented in a later stage."
-            );
         });
     }
 
@@ -175,7 +165,6 @@
         });
 
         form.addEventListener("submit", function (event) {
-            event.preventDefault();
             clearFormFeedback();
 
             var firstInvalid = null;
@@ -245,6 +234,7 @@
             }
 
             if (firstInvalid) {
+                event.preventDefault();
                 showFormFeedback(
                     "error",
                     "Please correct the highlighted fields.",
@@ -253,13 +243,6 @@
                 firstInvalid.focus();
                 return;
             }
-
-            // Frontend-only stage: do not display a fake account-created message.
-            showFormFeedback(
-                "success",
-                "Frontend validation passed.",
-                "Organization registration and administrator account creation will be saved once backend authentication is implemented."
-            );
         });
     }
 

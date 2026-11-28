@@ -102,6 +102,13 @@
     return 'F-' + String(num).padStart(3, '0');
   }
 
+  function getCsrfToken() {
+    var input = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (input && input.value) return input.value;
+    var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+
   function findFarmerById(id) {
     for (var i = 0; i < farmers.length; i++) {
       if (farmers[i].farmer_id === id) return farmers[i];
@@ -416,18 +423,37 @@
     confirmDeleteBtn.addEventListener('click', function () {
       if (!pendingDeleteId) return;
       var removed = findFarmerById(pendingDeleteId);
-      farmers = farmers.filter(function (f) {
-        return f.farmer_id !== pendingDeleteId;
-      });
-      pendingDeleteId = null;
-      closeAllModals();
-      renderFarmers();
-      if (removed) {
-        showFeedback(
-          'Removed ' + removed.full_name + ' (' + removed.farmer_id + ') from UI preview. ' +
-          'Database deletion will be active once MySQL backend is connected.'
-        );
-      }
+      if (!removed) return;
+      var dbId = removed.db_id || removed.id;
+
+      confirmDeleteBtn.disabled = true;
+      fetch('/farmers/' + dbId + '/delete/', {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': getCsrfToken()
+        }
+      })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          confirmDeleteBtn.disabled = false;
+          if (!data.ok) {
+            closeAllModals();
+            showFeedback(data.error || 'Could not delete farmer.');
+            return;
+          }
+          farmers = farmers.filter(function (f) {
+            return f.farmer_id !== pendingDeleteId;
+          });
+          pendingDeleteId = null;
+          closeAllModals();
+          renderFarmers();
+          showFeedback('Deleted ' + removed.full_name + ' (' + removed.farmer_id + ').');
+        })
+        .catch(function () {
+          confirmDeleteBtn.disabled = false;
+          closeAllModals();
+          showFeedback('Network error while deleting farmer.');
+        });
     });
   }
 
@@ -480,33 +506,71 @@
       }
 
       var editingId = editingIdInput ? editingIdInput.value : '';
+      var body = new URLSearchParams();
+      body.append('full_name', fullName);
+      body.append('phone', phone);
+      body.append('address', address);
+
+      if (saveFarmerBtn) saveFarmerBtn.disabled = true;
+
       if (editingId) {
         var existing = findFarmerById(editingId);
-        if (existing) {
-          existing.full_name = fullName;
-          existing.phone = phone;
-          existing.address = address;
-        }
-        closeAllModals();
-        renderFarmers();
-        showFeedback(
-          'Updated ' + fullName + ' (' + editingId + ') in UI preview. ' +
-          'Changes will persist once MySQL backend is connected.'
-        );
+        var dbId = existing ? (existing.db_id || existing.id) : editingId;
+        fetch('/farmers/' + dbId + '/edit/', {
+          method: 'POST',
+          headers: { 'X-CSRFToken': getCsrfToken() },
+          body: body
+        })
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (saveFarmerBtn) saveFarmerBtn.disabled = false;
+            if (!data.ok) {
+              setFieldError(fullNameInput, data.error || 'Could not update farmer.');
+              return;
+            }
+            if (existing) {
+              existing.full_name = fullName;
+              existing.phone = phone;
+              existing.address = address;
+            }
+            closeAllModals();
+            renderFarmers();
+            showFeedback('Updated ' + fullName + ' (' + editingId + ').');
+          })
+          .catch(function () {
+            if (saveFarmerBtn) saveFarmerBtn.disabled = false;
+            setFieldError(fullNameInput, 'Network error while updating farmer.');
+          });
       } else {
-        var newId = formatFarmerId(nextSequence++);
-        farmers.unshift({
-          farmer_id: newId,
-          full_name: fullName,
-          phone: phone,
-          address: address
-        });
-        closeAllModals();
-        renderFarmers();
-        showFeedback(
-          'Added ' + fullName + ' (' + newId + ') in UI preview. ' +
-          'Record will be saved to MySQL once backend CRUD is connected.'
-        );
+        fetch('/farmers/add/', {
+          method: 'POST',
+          headers: { 'X-CSRFToken': getCsrfToken() },
+          body: body
+        })
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (saveFarmerBtn) saveFarmerBtn.disabled = false;
+            if (!data.ok) {
+              setFieldError(fullNameInput, data.error || 'Could not add farmer.');
+              return;
+            }
+            farmers.unshift({
+              id: data.farmer_id,
+              db_id: data.farmer_id,
+              farmer_code: data.farmer_code,
+              farmer_id: data.farmer_code,
+              full_name: fullName,
+              phone: phone,
+              address: address
+            });
+            closeAllModals();
+            renderFarmers();
+            showFeedback('Added ' + fullName + ' (' + data.farmer_code + ').');
+          })
+          .catch(function () {
+            if (saveFarmerBtn) saveFarmerBtn.disabled = false;
+            setFieldError(fullNameInput, 'Network error while adding farmer.');
+          });
       }
     });
   }

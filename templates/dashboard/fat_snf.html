@@ -1,0 +1,325 @@
+{% extends "base_app.html" %}
+{% load static %}
+
+{% block page_title %}Fat & SNF Test{% endblock %}
+
+{% block content %}
+<div class="collection-wrapper">
+
+  <!-- ===== PAGE HEADER ===== -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-heading">Fat &amp; SNF Quality Testing</h1>
+      <p class="page-subheading">Record farmer milk quality tests (Digital Analyzer or Manual Lactometer) and manage unit rates.</p>
+    </div>
+    <div class="collection-header-actions">
+      <button type="button" class="btn-secondary-app" id="openRateModalBtn">
+        <span>Rate Settings</span>
+      </button>
+      <button type="button" class="btn-primary-app" id="addTestBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span>Record Quality Test</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== SUMMARY / ACTIVE RATE CARDS ===== -->
+  <section class="cards-grid collection-cards-grid" aria-label="Quality and rate overview">
+    <div class="summary-card card-green">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 3h6v7l5 9a2 2 0 0 1-1.7 3H5.7a2 2 0 0 1-1.7-3l5-9V3z"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value" id="totalTestsCount">{{ total_tests }}</div>
+        <div class="card-label">Recorded Quality Tests</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-teal">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value">
+          {% if active_rate %}NPR {{ active_rate.fat_unit_rate|floatformat:2 }}{% else %}Not Set{% endif %}
+        </div>
+        <div class="card-label">Active Fat Unit Rate (per %)</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-amber">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value">
+          {% if active_rate %}NPR {{ active_rate.snf_unit_rate|floatformat:2 }}{% else %}Not Set{% endif %}
+        </div>
+        <div class="card-label">Active SNF Unit Rate (per %)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== FEEDBACK BANNER ===== -->
+  <div id="testFeedback" class="app-alert" role="status" aria-live="polite" hidden>
+    <span id="testFeedbackText"></span>
+    <button type="button" class="app-alert-close" id="testFeedbackClose" aria-label="Dismiss message">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- ===== QUALITY TESTS TABLE ===== -->
+  <section class="table-card" aria-label="Recorded milk quality tests">
+    <div class="farmers-toolbar">
+      <div class="search-box">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+        </span>
+        <input
+          type="search"
+          id="testSearchInput"
+          class="search-input"
+          placeholder="Search by farmer name or ID..."
+          aria-label="Search quality tests by farmer name or ID"
+        />
+      </div>
+      <div class="toolbar-meta" id="testsShowingCount">Showing {{ total_tests }} of {{ total_tests }} tests</div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="data-table" id="testsTable">
+        <thead>
+          <tr>
+            <th scope="col">Farmer</th>
+            <th scope="col">Test Date &amp; Time</th>
+            <th scope="col">Method</th>
+            <th scope="col">Fat (%)</th>
+            <th scope="col">SNF (%)</th>
+            <th scope="col">CLR</th>
+            <th scope="col" class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="testsTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="empty-state" id="testsEmptyState" hidden>
+      <p class="empty-state-title">No quality tests recorded yet</p>
+      <p class="empty-state-desc">Click "Record Quality Test" to add a Fat &amp; SNF measurement.</p>
+    </div>
+  </section>
+
+  <!-- ===== RATE HISTORY TABLE ===== -->
+  <section class="table-card" style="margin-top: 1.5rem;" aria-label="Milk rate history">
+    <div class="table-card-header">
+      <h2 class="table-title">Milk Rate History</h2>
+      <span class="toolbar-meta">Formula: Rate/L = (Fat × Fat Rate) + (SNF × SNF Rate)</span>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Effective From</th>
+            <th scope="col">Fat Unit Rate (NPR)</th>
+            <th scope="col">SNF Unit Rate (NPR)</th>
+            <th scope="col">Status</th>
+            <th scope="col">Set By</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rates_history %}
+          <tr>
+            <td>{{ r.effective_from }}</td>
+            <td>{{ r.fat_unit_rate|floatformat:2 }}</td>
+            <td>{{ r.snf_unit_rate|floatformat:2 }}</td>
+            <td>
+              {% if r.is_active %}
+              <span class="badge badge-paid">Active</span>
+              {% else %}
+              <span class="badge badge-pending">Inactive</span>
+              {% endif %}
+            </td>
+            <td>{{ r.created_by_name }}</td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5" style="text-align:center;color:var(--text-muted);padding:1.25rem;">No milk rates configured yet. Click "Rate Settings" to set the active rate.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<!-- ===== MODAL: RECORD QUALITY TEST ===== -->
+<div class="modal-backdrop" id="testFormModal" role="dialog" aria-modal="true" aria-labelledby="testFormModalTitle" hidden>
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="testFormModalTitle">Record Quality Test</h2>
+        <p class="modal-subtitle">Enter Fat/SNF via Digital Analyzer or Fat/CLR via Manual Lactometer.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="testForm" class="modal-form" novalidate>
+      {% csrf_token %}
+      <div class="modal-body">
+        <div class="form-field">
+          <label for="testFarmerSelect">Farmer <span class="required-star">*</span></label>
+          <select id="testFarmerSelect" name="farmer_id" required>
+            <option value="">Select registered farmer...</option>
+            {% for f in farmers %}
+            <option value="{{ f.db_id }}">{{ f.full_name }} ({{ f.farmer_code }})</option>
+            {% endfor %}
+          </select>
+          <p class="form-error" id="testFarmerError" aria-live="polite"></p>
+        </div>
+
+        <div class="form-field">
+          <label for="testDateTime">Test Date &amp; Time <span class="required-star">*</span></label>
+          <input type="datetime-local" id="testDateTime" name="tested_at" value="{{ now_datetime }}" required />
+          <p class="form-error" id="testDateTimeError" aria-live="polite"></p>
+        </div>
+
+        <div class="form-field">
+          <span class="field-label">Testing Method <span class="required-star">*</span></span>
+          <div class="session-toggle" role="radiogroup" aria-label="Testing method">
+            <label class="session-option">
+              <input type="radio" name="entry_method" value="DIRECT_SNF" id="methodDirect" checked />
+              <span>Digital Analyzer (Fat &amp; SNF)</span>
+            </label>
+            <label class="session-option">
+              <input type="radio" name="entry_method" value="LACTO_CALC" id="methodLacto" />
+              <span>Manual Lactometer (Fat &amp; CLR)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="testFat">Fat (%) <span class="required-star">*</span> <small style="color:var(--text-muted);">(2.00 – 12.00)</small></label>
+          <input type="number" id="testFat" name="fat" step="0.01" min="2" max="12" placeholder="e.g. 4.50" required />
+          <p class="form-error" id="testFatError" aria-live="polite"></p>
+        </div>
+
+        <div class="form-field" id="directSnfGroup">
+          <label for="testSnf">SNF (%) <span class="required-star">*</span> <small style="color:var(--text-muted);">(6.00 – 11.00)</small></label>
+          <input type="number" id="testSnf" name="snf" step="0.01" min="6" max="11" placeholder="e.g. 8.30" />
+          <p class="form-error" id="testSnfError" aria-live="polite"></p>
+        </div>
+
+        <div class="form-field" id="lactoClrGroup" hidden>
+          <label for="testClr">CLR <span class="required-star">*</span> <small style="color:var(--text-muted);">(20.00 – 35.00)</small></label>
+          <input type="number" id="testClr" name="clr" step="0.01" min="20" max="35" placeholder="e.g. 28.00" />
+          <p class="form-error" id="testClrError" aria-live="polite"></p>
+          <div style="margin-top:0.5rem;padding:0.625rem 0.75rem;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:0.5rem;font-size:0.875rem;color:#166534;">
+            Calculated SNF: <strong id="calculatedSnfPreview">--</strong> %
+            <span style="display:block;font-size:0.75rem;color:#15803d;margin-top:0.125rem;">Formula: (CLR / 4) + (0.21 × Fat) + 0.36</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary-app" data-modal-close>Cancel</button>
+        <button type="submit" class="btn-primary-app" id="saveTestBtn">Save Quality Test</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== MODAL: RATE SETTINGS ===== -->
+<div class="modal-backdrop" id="rateFormModal" role="dialog" aria-modal="true" aria-labelledby="rateFormModalTitle" hidden>
+  <div class="modal-dialog modal-dialog--sm">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="rateFormModalTitle">Milk Rate Settings</h2>
+        <p class="modal-subtitle">Set the active Fat and SNF unit rates (NPR per %).</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="rateForm" class="modal-form" novalidate>
+      {% csrf_token %}
+      <div class="modal-body">
+        <div class="form-field">
+          <label for="fatUnitRate">Fat Unit Rate (NPR) <span class="required-star">*</span></label>
+          <input type="number" id="fatUnitRate" name="fat_unit_rate" step="0.01" min="0.01"
+                 value="{% if active_rate %}{{ active_rate.fat_unit_rate }}{% endif %}" placeholder="e.g. 7.50" required />
+          <p class="form-error" id="fatUnitRateError" aria-live="polite"></p>
+        </div>
+
+        <div class="form-field">
+          <label for="snfUnitRate">SNF Unit Rate (NPR) <span class="required-star">*</span></label>
+          <input type="number" id="snfUnitRate" name="snf_unit_rate" step="0.01" min="0.01"
+                 value="{% if active_rate %}{{ active_rate.snf_unit_rate }}{% endif %}" placeholder="e.g. 4.50" required />
+          <p class="form-error" id="snfUnitRateError" aria-live="polite"></p>
+        </div>
+
+        <div class="form-field">
+          <label for="rateEffectiveFrom">Effective From <span class="required-star">*</span></label>
+          <input type="date" id="rateEffectiveFrom" name="effective_from" value="{{ today_date }}" required />
+          <p class="form-error" id="rateEffectiveFromError" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary-app" data-modal-close>Cancel</button>
+        <button type="submit" class="btn-primary-app" id="saveRateBtn">Save Active Rate</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== MODAL: DELETE TEST CONFIRMATION ===== -->
+<div class="modal-backdrop" id="testDeleteModal" role="dialog" aria-modal="true" aria-labelledby="testDeleteModalTitle" hidden>
+  <div class="modal-dialog modal-dialog--sm">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="testDeleteModalTitle">Delete Quality Test</h2>
+        <p class="modal-subtitle">Please confirm removal of this quality test record.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="delete-warning-box">
+        <p>Are you sure you want to delete this quality test for <strong id="deleteTestFarmer"></strong>?</p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary-app" data-modal-close>Cancel</button>
+      <button type="button" class="btn-danger-app" id="confirmDeleteTestBtn">Delete Test</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ tests_json|json_script:"qualityTestsJson" }}
+<script src="{% static 'js/fat_snf.js' %}?v=1" defer></script>
+{% endblock %}

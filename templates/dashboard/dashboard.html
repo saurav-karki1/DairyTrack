@@ -160,12 +160,16 @@
             <tr>
               <td class="farmer-name-cell">{{ row.farmer_name }}</td>
               <td>
-                <span class="badge {% if row.time == 'Morning' %}badge-morning{% else %}badge-evening{% endif %}">
-                  {{ row.time }}
+                <span class="badge {% if row.session == 'Morning' %}badge-morning{% else %}badge-evening{% endif %}">
+                  {{ row.session }}
                 </span>
               </td>
               <td class="quantity-cell">{{ row.quantity }} L</td>
-              <td class="date-cell">{{ row.date }}</td>
+              <td class="date-cell">{{ row.collection_date }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="4" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No milk collection entries recorded today.</td>
             </tr>
             {% endfor %}
           </tbody>

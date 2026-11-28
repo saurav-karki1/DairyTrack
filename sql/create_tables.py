@@ -1,0 +1,150 @@
+"""
+Create the 6 DairyTrack business tables in dairytrack_db.
+Run with: venv\Scripts\python.exe sql\create_tables.py
+"""
+import os
+import sys
+
+# Load .env
+env_path = os.path.join(os.path.dirname(__file__), '..', '.env')
+with open(env_path) as f:
+    for line in f:
+        line = line.strip()
+        if line and not line.startswith('#') and '=' in line:
+            k, v = line.split('=', 1)
+            os.environ.setdefault(k.strip(), v.strip())
+
+import MySQLdb
+
+conn = MySQLdb.connect(
+    host=os.environ['DB_HOST'],
+    port=int(os.environ['DB_PORT']),
+    user=os.environ['DB_USER'],
+    passwd=os.environ['DB_PASSWORD'],
+    db='dairytrack_db',
+    charset='utf8mb4',
+)
+cur = conn.cursor()
+
+statements = [
+    # 1. cooperatives
+    """CREATE TABLE IF NOT EXISTS cooperatives (
+        id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        name           VARCHAR(255)  NOT NULL,
+        contact_number VARCHAR(20)   NOT NULL,
+        address        TEXT          NOT NULL,
+        status         ENUM('active','inactive') NOT NULL DEFAULT 'active',
+        created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+
+    # 2. administrator_accounts
+    """CREATE TABLE IF NOT EXISTS administrator_accounts (
+        id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        cooperative_id INT UNSIGNED  NOT NULL,
+        auth_user_id   INT           NOT NULL,
+        full_name      VARCHAR(255)  NOT NULL,
+        is_active      TINYINT(1)    NOT NULL DEFAULT 1,
+        created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_coop      (cooperative_id),
+        UNIQUE KEY uq_auth_user (auth_user_id),
+        CONSTRAINT fk_admin_coop FOREIGN KEY (cooperative_id) REFERENCES cooperatives (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+
+    # 3. farmers
+    """CREATE TABLE IF NOT EXISTS farmers (
+        id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        cooperative_id INT UNSIGNED  NOT NULL,
+        farmer_code    VARCHAR(20)   NOT NULL,
+        full_name      VARCHAR(255)  NOT NULL,
+        phone          VARCHAR(20)   NOT NULL,
+        address        TEXT          NOT NULL,
+        created_by     INT UNSIGNED  NOT NULL,
+        created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_farmer_code (cooperative_id, farmer_code),
+        CONSTRAINT fk_farmer_coop  FOREIGN KEY (cooperative_id) REFERENCES cooperatives (id),
+        CONSTRAINT fk_farmer_admin FOREIGN KEY (created_by) REFERENCES administrator_accounts (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+
+    # 4. milk_rates
+    """CREATE TABLE IF NOT EXISTS milk_rates (
+        id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        cooperative_id INT UNSIGNED  NOT NULL,
+        fat_unit_rate  DECIMAL(10,2) NOT NULL,
+        snf_unit_rate  DECIMAL(10,2) NOT NULL,
+        effective_from DATE          NOT NULL,
+        is_active      TINYINT(1)    NOT NULL DEFAULT 1,
+        created_by     INT UNSIGNED  NOT NULL,
+        created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT fk_rate_coop  FOREIGN KEY (cooperative_id) REFERENCES cooperatives (id),
+        CONSTRAINT fk_rate_admin FOREIGN KEY (created_by) REFERENCES administrator_accounts (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+
+    # 5. milk_quality_tests
+    """CREATE TABLE IF NOT EXISTS milk_quality_tests (
+        id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        cooperative_id INT UNSIGNED  NOT NULL,
+        farmer_id      INT UNSIGNED  NOT NULL,
+        tested_at      DATETIME      NOT NULL,
+        entry_method   ENUM('DIRECT_SNF','LACTO_CALC') NOT NULL,
+        fat            DECIMAL(5,2)  NOT NULL,
+        snf            DECIMAL(5,2)  NOT NULL,
+        clr            DECIMAL(5,2)  NULL,
+        recorded_by    INT UNSIGNED  NOT NULL,
+        created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_test_farmer_date (cooperative_id, farmer_id, tested_at),
+        CONSTRAINT fk_test_coop   FOREIGN KEY (cooperative_id) REFERENCES cooperatives (id),
+        CONSTRAINT fk_test_farmer FOREIGN KEY (farmer_id)      REFERENCES farmers (id),
+        CONSTRAINT fk_test_admin  FOREIGN KEY (recorded_by)    REFERENCES administrator_accounts (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+
+    # 6. milk_collections
+    """CREATE TABLE IF NOT EXISTS milk_collections (
+        id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        cooperative_id   INT UNSIGNED  NOT NULL,
+        collection_code  VARCHAR(20)   NOT NULL,
+        farmer_id        INT UNSIGNED  NOT NULL,
+        collection_date  DATE          NOT NULL,
+        session          ENUM('Morning','Evening') NOT NULL,
+        quantity         DECIMAL(10,2) NOT NULL,
+        quality_test_id  INT UNSIGNED  NULL,
+        entry_method     ENUM('DIRECT_SNF','LACTO_CALC','MANUAL') NOT NULL DEFAULT 'MANUAL',
+        applied_fat      DECIMAL(5,2)  NULL,
+        applied_snf      DECIMAL(5,2)  NULL,
+        applied_clr      DECIMAL(5,2)  NULL,
+        rate_id          INT UNSIGNED  NULL,
+        fat_unit_rate    DECIMAL(10,2) NULL,
+        snf_unit_rate    DECIMAL(10,2) NULL,
+        rate_per_litre   DECIMAL(10,2) NULL,
+        total_amount     DECIMAL(10,2) NULL,
+        recorded_by      INT UNSIGNED  NOT NULL,
+        created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_collection_code (cooperative_id, collection_code),
+        UNIQUE KEY uq_farmer_session  (cooperative_id, farmer_id, collection_date, session),
+        CONSTRAINT fk_col_coop   FOREIGN KEY (cooperative_id)  REFERENCES cooperatives (id),
+        CONSTRAINT fk_col_farmer FOREIGN KEY (farmer_id)       REFERENCES farmers (id),
+        CONSTRAINT fk_col_test   FOREIGN KEY (quality_test_id) REFERENCES milk_quality_tests (id),
+        CONSTRAINT fk_col_rate   FOREIGN KEY (rate_id)         REFERENCES milk_rates (id),
+        CONSTRAINT fk_col_admin  FOREIGN KEY (recorded_by)     REFERENCES administrator_accounts (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+]
+
+for ddl in statements:
+    tbl = ddl.split('EXISTS')[1].split('(')[0].strip()
+    cur.execute(ddl)
+    print(f'  OK  {tbl}')
+
+conn.commit()
+
+cur.execute('SHOW TABLES')
+all_tables = [r[0] for r in cur.fetchall()]
+print('\nAll tables in dairytrack_db:')
+for t in all_tables:
+    print(f'  - {t}')
+
+conn.close()
+print('\nDone.')
+

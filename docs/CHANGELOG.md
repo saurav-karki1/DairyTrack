@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.0] - 2026-11-28 (MySQL Schema & Full Raw SQL Backend)
+
+### Added
+- Configured MySQL (`dairytrack_db`) via `.env` environment variables in `config/settings.py` and added `.env.example` and `.gitignore`.
+- Created `sql/schema.sql` and `sql/create_tables.py` with the 6 business tables (`cooperatives`, `administrator_accounts`, `farmers`, `milk_rates`, `milk_quality_tests`, `milk_collections`).
+- Added `core/db.py` (parameterized `%s` raw SQL with `cooperative_id` tenant isolation) and `core/calculations.py` (`Decimal` + `ROUND_HALF_UP` SNF and pricing formulas).
+- Implemented Fat & SNF Quality Testing + Rate Settings UI (`templates/dashboard/fat_snf.html`, `static/js/fat_snf.js`) supporting Digital Analyzer (`DIRECT_SNF`) and Manual Lactometer (`LACTO_CALC`).
+
+### Changed
+- Connected `accounts/views.py`, `static/js/auth.js`, `templates/accounts/login.html`, and `templates/accounts/register.html` to Django auth + raw SQL cooperative/admin creation.
+- Connected `dashboard/views.py`, `static/js/farmers.js`, and `static/js/milk_collection.js` to live MySQL CRUD endpoints and snapshot pricing calculations.
+- Updated `templates/base_app.html` and `templates/dashboard/dashboard.html` to display live cooperative/admin details and real database metrics.
+
 ## [0.7.0] - 2026-11-28 (Daily Milk Collection UI — Frontend Only)
 
 ### Added

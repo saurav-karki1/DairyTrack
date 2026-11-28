@@ -21,18 +21,23 @@
     </div>
 </div>
 
-<!-- Frontend UI only: backend authentication will be connected in a later stage. -->
+{% if error %}
+<div class="alert alert--error" role="alert" style="margin-bottom:1rem;padding:.75rem 1rem;background:#fef2f2;border:1px solid #fca5a5;border-radius:.5rem;color:#991b1b;font-size:.875rem;">
+    {{ error }}
+</div>
+{% endif %}
 <form id="login-form" class="auth-form" method="post" action="{% url 'login' %}" novalidate>
     {% csrf_token %}
 
     <div class="form-group">
-        <label for="login-identifier">Username or Email <span class="required-mark" aria-hidden="true">*</span></label>
+        <label for="login-identifier">Username <span class="required-mark" aria-hidden="true">*</span></label>
         <input
             type="text"
             id="login-identifier"
-            name="identifier"
+            name="username"
             autocomplete="username"
-            placeholder="e.g. sita.admin or admin@coop.org.np"
+            value="{{ username|default:'' }}"
+            placeholder="e.g. ram_admin"
             required
             aria-describedby="login-identifier-error"
         >

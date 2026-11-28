@@ -23,14 +23,6 @@
     </div>
   </div>
 
-  <!-- ===== UI-ONLY STATUS NOTICE ===== -->
-  <div class="ui-notice-banner" role="note">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
-    </svg>
-    <span><strong>UI Preview Mode:</strong> Showing sample milk collection entries and farmers. MySQL persistence, pricing, and quality calculations will be connected in later backend stages.</span>
-  </div>
-
   <!-- ===== SUMMARY CARDS (TODAY) ===== -->
   <!-- DUMMY_DATA: Initial summary totals calculated from DUMMY_COLLECTIONS for today -->
   <section class="cards-grid collection-cards-grid" aria-label="Today's milk collection summary">
@@ -221,6 +213,7 @@
     </div>
 
     <form id="collectionForm" class="modal-form" novalidate>
+      {% csrf_token %}
       <input type="hidden" id="editingCollectionId" value="" />
 
       <div class="modal-id-row" id="editCollectionIdRow" hidden>
@@ -398,3 +391,4 @@
 {{ today_date|json_script:"collectionTodayDateJson" }}
 <script src="{% static 'js/milk_collection.js' %}?v=1" defer></script>
 {% endblock %}
+

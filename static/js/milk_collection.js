@@ -118,6 +118,13 @@
   // -------------------------------------------------------------------------
   // HELPERS
   // -------------------------------------------------------------------------
+  function getCsrfToken() {
+    var input = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (input && input.value) return input.value;
+    var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+
   function formatCollectionId(num) {
     return 'MC-' + String(num).padStart(3, '0');
   }
@@ -651,18 +658,35 @@
     confirmDeleteBtn.addEventListener('click', function () {
       if (!pendingDeleteId) return;
       var removed = findCollectionById(pendingDeleteId);
-      collections = collections.filter(function (c) {
-        return c.collection_id !== pendingDeleteId;
-      });
-      pendingDeleteId = null;
-      closeAllModals();
-      renderCollections();
-      if (removed) {
-        showFeedback(
-          'Removed collection ' + removed.collection_id + ' (' + removed.farmer_name + ') from UI preview. ' +
-          'Database deletion will be active once MySQL backend is connected.'
-        );
-      }
+      if (!removed) return;
+      var dbId = removed.db_id || removed.id;
+
+      confirmDeleteBtn.disabled = true;
+      fetch('/milk-collection/' + dbId + '/delete/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCsrfToken() }
+      })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          confirmDeleteBtn.disabled = false;
+          if (!data.ok) {
+            closeAllModals();
+            showFeedback(data.error || 'Could not delete collection record.');
+            return;
+          }
+          collections = collections.filter(function (c) {
+            return c.collection_id !== pendingDeleteId;
+          });
+          pendingDeleteId = null;
+          closeAllModals();
+          renderCollections();
+          showFeedback('Deleted collection ' + removed.collection_id + ' (' + removed.farmer_name + ').');
+        })
+        .catch(function () {
+          confirmDeleteBtn.disabled = false;
+          closeAllModals();
+          showFeedback('Network error while deleting collection.');
+        });
     });
   }
 
@@ -709,38 +733,76 @@
 
       var roundedQty = Math.round(qtyNum * 100) / 100;
       var editingId = editingIdInput ? editingIdInput.value : '';
+      var body = new URLSearchParams();
+      body.append('farmer_id', String(farmerObj.db_id || farmerObj.id));
+      body.append('collection_date', dateVal);
+      body.append('session', sessVal);
+      body.append('quantity', String(roundedQty));
+
+      if (saveBtn) saveBtn.disabled = true;
 
       if (editingId) {
         var existing = findCollectionById(editingId);
-        if (existing) {
-          existing.farmer_id = farmerObj.farmer_id;
-          existing.farmer_name = farmerObj.full_name;
-          existing.collection_date = dateVal;
-          existing.session = sessVal;
-          existing.quantity = roundedQty;
-        }
-        closeAllModals();
-        renderCollections();
-        showFeedback(
-          'Updated collection ' + editingId + ' for ' + farmerObj.full_name + ' (' + formatLitres(roundedQty) + ' L) in UI preview. ' +
-          'Changes will persist once MySQL backend is connected.'
-        );
+        var dbId = existing ? (existing.db_id || existing.id) : editingId;
+        fetch('/milk-collection/' + dbId + '/edit/', {
+          method: 'POST',
+          headers: { 'X-CSRFToken': getCsrfToken() },
+          body: body
+        })
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (saveBtn) saveBtn.disabled = false;
+            if (!data.ok) {
+              setFieldError(quantityInput, data.error || 'Could not update collection.');
+              return;
+            }
+            if (existing) {
+              existing.farmer_id = farmerObj.farmer_id;
+              existing.farmer_name = farmerObj.full_name;
+              existing.collection_date = dateVal;
+              existing.session = sessVal;
+              existing.quantity = roundedQty;
+            }
+            closeAllModals();
+            renderCollections();
+            showFeedback('Updated collection ' + editingId + ' for ' + farmerObj.full_name + ' (' + formatLitres(roundedQty) + ' L).');
+          })
+          .catch(function () {
+            if (saveBtn) saveBtn.disabled = false;
+            setFieldError(quantityInput, 'Network error while updating collection.');
+          });
       } else {
-        var newId = formatCollectionId(nextSequence++);
-        collections.unshift({
-          collection_id: newId,
-          farmer_id: farmerObj.farmer_id,
-          farmer_name: farmerObj.full_name,
-          collection_date: dateVal,
-          session: sessVal,
-          quantity: roundedQty
-        });
-        closeAllModals();
-        renderCollections();
-        showFeedback(
-          'Recorded collection ' + newId + ' for ' + farmerObj.full_name + ' (' + formatLitres(roundedQty) + ' L, ' + sessVal + ') in UI preview. ' +
-          'MySQL persistence is pending backend setup.'
-        );
+        fetch('/milk-collection/add/', {
+          method: 'POST',
+          headers: { 'X-CSRFToken': getCsrfToken() },
+          body: body
+        })
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (saveBtn) saveBtn.disabled = false;
+            if (!data.ok) {
+              setFieldError(quantityInput, data.error || 'Could not save collection.');
+              return;
+            }
+            collections.unshift({
+              id: data.collection_id,
+              db_id: data.collection_id,
+              collection_code: data.collection_code,
+              collection_id: data.collection_code,
+              farmer_id: farmerObj.farmer_id,
+              farmer_name: farmerObj.full_name,
+              collection_date: dateVal,
+              session: sessVal,
+              quantity: roundedQty
+            });
+            closeAllModals();
+            renderCollections();
+            showFeedback('Recorded collection ' + data.collection_code + ' for ' + farmerObj.full_name + ' (' + formatLitres(roundedQty) + ' L, ' + sessVal + ').');
+          })
+          .catch(function () {
+            if (saveBtn) saveBtn.disabled = false;
+            setFieldError(quantityInput, 'Network error while saving collection.');
+          });
       }
     });
   }
@@ -748,3 +810,4 @@
   // Initial sync
   renderCollections();
 })();
+
