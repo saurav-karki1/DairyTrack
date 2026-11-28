@@ -72,10 +72,12 @@ The cooperative **Administrator** accesses and manages all cooperative modules f
 - **Pending (Backend Implementation):**
   - Django authentication verification, session management, password hashing, logout, password change, transactional MySQL cooperative + administrator creation, and cooperative-level authorization enforcement.
 
-### Module 2: Farmer Management *(APPROVED)*
-- Register farmers scoped to the user's cooperative with unique farmer IDs.
-- Store farmer name, address, phone number, registration date, and `Active`/`Inactive` status.
-- Edit farmer details and view individual farmer profiles, collection history, and payment history.
+### Module 2: Farmer Management *(Frontend UI COMPLETED / Backend PENDING)*
+- **Implemented (Frontend Only):**
+  - Farmer Management page (`templates/dashboard/farmers.html` at `/farmers/`) with total farmer count, live search by name or phone number, listing table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit Farmer modal with client-side validation strictly limited to the three confirmed fields (`Full Name`, `Phone Number`, `Address`), View farmer details modal, and Delete confirmation modal using clearly separated `DUMMY_DATA`.
+- **Pending (Backend Implementation):**
+  - Parameterized raw SQL CRUD against MySQL scoped by `cooperative_id` once the database connection and finalized schema are ready.
+- **Rules:** One cooperative administrator manages all farmers; farmers do not have login accounts.
 
 ### Module 3: Milk Collection Management *(APPROVED)*
 - **One common milk product** for pricing purposes (**cow/buffalo-specific pricing is NOT required**).

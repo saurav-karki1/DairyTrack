@@ -46,6 +46,20 @@ DUMMY_CHART_DATA = {
     "morning": [165.0, 170.5, 158.0, 182.0, 175.5, 169.0, 178.0],
     "evening": [120.5, 130.0, 118.5, 140.0, 132.5, 128.0, 134.5],
 }
+
+# Dummy farmer list for Farmers Management UI preview.
+# Each farmer strictly stores only the three confirmed fields (full_name, phone, address)
+# alongside a cooperative-scoped display ID (farmer_id).
+DUMMY_FARMERS = [
+    {"farmer_id": "F-001", "full_name": "Ram Bahadur Thapa",  "phone": "9841234501", "address": "Ward 4, Panchkhal, Kavre"},
+    {"farmer_id": "F-002", "full_name": "Sita Devi Sharma",   "phone": "9841234502", "address": "Ward 2, Banepa, Kavre"},
+    {"farmer_id": "F-003", "full_name": "Hari Prasad Paudel", "phone": "9841234503", "address": "Ward 5, Panauti, Kavre"},
+    {"farmer_id": "F-004", "full_name": "Kamala Karki",       "phone": "9841234504", "address": "Ward 3, Dhulikhel, Kavre"},
+    {"farmer_id": "F-005", "full_name": "Bishnu Maya Gurung", "phone": "9841234505", "address": "Ward 1, Namobuddha, Kavre"},
+    {"farmer_id": "F-006", "full_name": "Laxman Adhikari",    "phone": "9841234506", "address": "Ward 6, Panchkhal, Kavre"},
+    {"farmer_id": "F-007", "full_name": "Gita Kumari Tamang", "phone": "9841234507", "address": "Ward 7, Mandandeupur, Kavre"},
+    {"farmer_id": "F-008", "full_name": "Nabin Raj Bhandari", "phone": "9841234508", "address": "Ward 4, Banepa, Kavre"},
+]
 # ---------------------------------------------------------------------------
 # END DUMMY_DATA
 # ---------------------------------------------------------------------------
@@ -65,17 +79,19 @@ def dashboard_view(request):
     return render(request, "dashboard/dashboard.html", context)
 
 
-# --- Placeholder views for modules not yet implemented ---
-
 def farmers_view(request):
-    """Placeholder: Farmers module (not yet implemented)."""
-    return render(request, "dashboard/placeholder.html", {
+    """Render the Farmer Management UI page with DUMMY_DATA (MySQL CRUD pending)."""
+    context = {
         "page_title": "Farmers",
         "active_nav": "farmers",
-        "module_name": "Farmers",
-        "module_description": "Register and manage farmer profiles, animal details, and account status.",
-        "module_icon": "farmer",
-    })
+        "farmers": DUMMY_FARMERS,
+        "total_farmers": len(DUMMY_FARMERS),
+        "farmers_json": DUMMY_FARMERS,
+    }
+    return render(request, "dashboard/farmers.html", context)
+
+
+# --- Placeholder views for modules not yet implemented ---
 
 
 def milk_collection_view(request):
@@ -120,3 +136,4 @@ def reports_view(request):
         "module_description": "Generate daily, monthly, and custom reports on milk collection, quality, and payments.",
         "module_icon": "report",
     })
+

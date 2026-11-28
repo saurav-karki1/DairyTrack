@@ -73,9 +73,10 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 
 ---
 
-## Stage 5: Core Cooperative Modules *(PENDING)*
+## Stage 5: Core Cooperative Modules *(In Progress — Farmer UI Completed / Backend Pending)*
+- [x] **Farmer Management UI (Frontend Only):** Build responsive `/farmers/` page (`templates/dashboard/farmers.html`, `static/js/farmers.js`, `static/css/app.css`) with total count, search by name/phone, farmer table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit modal limited to the 3 confirmed fields (`Full Name`, `Phone Number`, `Address`), View details modal, and Delete confirmation modal using clearly labeled `DUMMY_DATA`
+- [ ] **Farmer Management Backend (PENDING Database Stage):** Connect Farmer CRUD to MySQL using parameterized raw SQL with strict `cooperative_id` tenant isolation once Stage 3 MySQL connection and schema are ready
 - [ ] Implement Employee Management (cooperative-scoped non-login staff records)
-- [ ] Implement Farmer Management (cooperative-scoped registration, unique farmer ID, status, profile, history)
 - [ ] Implement Quality Testing Management (manual test entry, flexible intervals, historical retention, pricing-period linkage)
 - [ ] Implement Milk Pricing & Rate Management (configurable rate-chart and formula rules, historical preservation)
 - [ ] Implement Milk Collection Management (morning/evening sessions, quantity, auto-calculation, snapshot preservation, duplicate safeguards)

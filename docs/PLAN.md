@@ -46,9 +46,9 @@ The system replaces paper registers and manual calculations for farmer registrat
   - Connect cooperative registration using an atomic database transaction (cooperative + initial Administrator).
   - Implement logout, password change, server-side tenant isolation (`cooperative_id`), and replace dashboard DUMMY_DATA with real MySQL queries.
 
-### Stage 5: Core Cooperative Modules *(Pending)*
+### Stage 5: Core Cooperative Modules *(In Progress)*
+- **Farmer Management *(Frontend UI Completed / Backend Pending)*:** Built the `/farmers/` UI page with total farmer count, live search by name/phone, farmer table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit modal limited to the three confirmed fields (`Full Name`, `Phone Number`, `Address`), View details modal, and Delete confirmation modal using `DUMMY_DATA`. Parameterized raw SQL persistence against MySQL remains pending Stage 3 database setup.
 - **Employee Management:** Cooperative-scoped employee record management (without employee login accounts).
-- **Farmer Management:** Cooperative-scoped farmer registration, unique IDs, status, profiles, and history.
 - **Quality Testing Management:** Manually initiated testing with flexible intervals, historical retention, and pricing-period linkage per Stage 2 design.
 - **Milk Pricing & Rate Management:** Source-code-free configuration for rate-chart and mathematical-formula pricing with historical preservation.
 - **Milk Collection Management:** Morning/evening sessions, quantity entry, automatic rate/amount calculation, historical snapshot preservation, and duplicate safeguards.

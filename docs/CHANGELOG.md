@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] - 2026-11-28 (Farmer Management UI — Frontend Only)
+
+### Added
+- Implemented the **Farmer Management UI** (`templates/dashboard/farmers.html`, `static/js/farmers.js`, and new sections in `static/css/app.css`) at `/farmers/`:
+  - Page header with title, short description, live Total Farmers count, and `Add Farmer` button.
+  - Search input filtering by farmer name or phone number with clear button and empty-state feedback.
+  - Responsive farmer listing table displaying `Farmer ID`, `Full Name`, `Phone Number`, `Address`, and `Actions` (`View`, `Edit`, `Delete`).
+  - Accessible Add/Edit Farmer modal strictly limited to the three confirmed required fields (`Full Name`, `Phone Number`, `Address`) with client-side validation.
+  - View Farmer Details modal and Delete Confirmation modal.
+  - Clear UI-only preview notice; all initial records come from `DUMMY_FARMERS` in `dashboard/views.py`.
+
+### Changed
+- Updated `dashboard/views.py` (`farmers_view`) to render `dashboard/farmers.html` instead of the placeholder template.
+- Added `?v=2` cache-busting parameter to `app.css` in `templates/base_app.html` (sidebar and top navbar remain unchanged).
+- Updated `README.md`, `docs/PLAN.md`, `docs/SPEC.md`, and `docs/TASKS.md` to record Farmer Management UI completion and keep MySQL parameterized raw SQL CRUD clearly marked as pending Stage 3 database readiness.
+
+## [0.5.1] - 2026-11-26 (Authentication UI Refinement — Frontend Only)
+
+### Changed
+- Simplified the shared green left branding panel (`templates/accounts/base_auth.html`, `static/css/auth.css`) to display only the DairyTrack logo, name, and one short tagline across both Login and Registration pages.
+- Streamlined the Registration page (`templates/accounts/register.html`) with the matching split-screen layout and updated fields under **Organization Details** (`Dairy / Collection Center Name`, `Contact Number`, `Address`) and **Administrator Details** (`Full Name`, `Username`, `Password`, `Confirm Password`), removing Registration Number, Cooperative Email Address, and Administrator Email Address.
+- Updated `static/js/auth.js` client-side validation to match the refined registration fields while preserving password visibility toggles and login validation.
+
 ## [0.5.0] - 2026-11-26 (Dashboard & Main Navigation UI — Frontend Only)
 
 ### Added

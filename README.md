@@ -29,7 +29,7 @@ Village-level dairy cooperatives manage daily milk collection, farmer accounts, 
 ## Main Functional Modules
 
 1. **Authentication & Cooperative Onboarding** — Common Login and Cooperative Registration **frontend UI completed** (`/login/`, `/register/`). Backend authentication, sessions, password hashing, logout, password changes, and MySQL persistence remain **pending**.
-2. **Farmer Management** *(Planned)* — Farmer registration with unique IDs per cooperative, contact details, active/inactive status, profiles, and history.
+2. **Farmer Management** *(Frontend UI Completed / Backend Pending)* — `/farmers/` UI implemented with total farmer count, search by name/phone, farmer listing table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit form strictly using the three confirmed fields (`Full Name`, `Phone Number`, `Address`), View details, and Delete confirmation using `DUMMY_DATA`. MySQL raw SQL persistence remains **pending**.
 3. **Milk Collection Management** *(Planned)* — Morning/evening session entries, milk quantity, applicable quality measurements, automatic amount calculation, and applied rate snapshot.
 4. **Quality Testing Management** *(Planned)* — Manually initiated testing with flexible intervals and historical record retention (exact lab inputs and validity rules pending design).
 5. **Milk Pricing & Rate Management** *(Planned)* — Configurable rate-chart and mathematical-formula pricing for a single common milk product, preserving historical rates.
@@ -44,10 +44,11 @@ Village-level dairy cooperatives manage daily milk collection, farmer accounts, 
   - Git repository initialized on `main`.
   - Project documentation baseline established.
   - **Authentication UI (Frontend Only):** Responsive Login (`/login/`) and Cooperative Registration (`/register/`) pages with Django templates, HTML5, CSS3, and Vanilla JS.
-  - **Dashboard & Navigation UI (Frontend Only):** Full administrator dashboard layout with sidebar navigation, 6 summary cards, morning/evening collection chart (Chart.js CDN), and recent activity tables — all using clearly labeled DUMMY_DATA pending MySQL integration. Five module placeholder pages implemented.
+  - **Dashboard & Navigation UI (Frontend Only):** Full administrator dashboard layout with sidebar navigation, 6 summary cards, morning/evening collection chart (Chart.js CDN), and recent activity tables — all using clearly labeled `DUMMY_DATA` pending MySQL integration. Placeholder pages implemented for remaining unbuilt modules.
+  - **Farmer Management UI (Frontend Only):** Responsive `/farmers/` page with total farmer count, search by name/phone, farmer listing table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit modal limited to the 3 confirmed fields (`Full Name`, `Phone Number`, `Address`), View details modal, and Delete confirmation modal using `DUMMY_DATA`.
 - **Pending:**
   - **Backend authentication** (login verification, cooperative/admin DB creation, session management, password hashing) remains pending.
-  - MySQL configuration (`config/settings.py` currently retains Django's default SQLite placeholder), MySQL tables, and all business modules remain pending.
+  - MySQL configuration (`config/settings.py` currently retains Django's default SQLite placeholder), MySQL tables, and backend business CRUD (including parameterized raw SQL for Farmer Management) remain pending.
 
 ## Project Structure
 
@@ -57,19 +58,20 @@ DairyTrack/
 ├── README.md              # Project overview, stack, architecture, and status
 ├── manage.py              # Django management utility
 ├── accounts/              # Frontend-only authentication views and URL routes
-├── dashboard/             # Dashboard app: 6 views (dashboard + 5 placeholders), URL routes
+├── dashboard/             # Dashboard, Farmers UI, and module placeholder views/URLs
 ├── config/                # Django project settings and root URL routing
 ├── static/
 │   ├── css/
 │   │   ├── auth.css       # Authentication pages stylesheet
-│   │   └── app.css        # Main application stylesheet (sidebar, dashboard, responsive)
+│   │   └── app.css        # Main application stylesheet (sidebar, dashboard, farmers, responsive)
 │   └── js/
 │       ├── auth.js        # Authentication pages JS (validation, password toggle)
-│       └── app.js         # Application JS (sidebar, mobile drawer, profile dropdown)
+│       ├── app.js         # Application JS (sidebar, mobile drawer, profile dropdown)
+│       └── farmers.js     # Farmer Management UI interactions (search, modals, validation)
 ├── templates/
 │   ├── base_app.html      # Shared admin layout: sidebar + topnav + content block
 │   ├── accounts/          # login.html, register.html, base_auth.html
-│   └── dashboard/         # dashboard.html, placeholder.html
+│   └── dashboard/         # dashboard.html, farmers.html, placeholder.html
 └── docs/                  # Planning, specifications, database architecture, tasks, changelog
     ├── CHANGELOG.md
     ├── DATABASE.md

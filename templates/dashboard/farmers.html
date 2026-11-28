@@ -1,0 +1,281 @@
+{% extends "base_app.html" %}
+{% load static %}
+
+{% block page_title %}Farmers{% endblock %}
+
+{% block content %}
+<div class="farmers-wrapper">
+
+  <!-- ===== PAGE HEADER ===== -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-heading">Farmers</h1>
+      <p class="page-subheading">Register and manage farmer details for your dairy cooperative.</p>
+    </div>
+    <div class="farmers-header-actions">
+      <div class="farmer-count-pill" aria-live="polite">
+        <span class="farmer-count-label">Total Farmers</span>
+        <strong class="farmer-count-value" id="totalFarmersCount">{{ total_farmers }}</strong>
+      </div>
+      <button type="button" class="btn-primary-app" id="addFarmerBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span>Add Farmer</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== UI-ONLY STATUS NOTICE ===== -->
+  <div class="ui-notice-banner" role="note">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+    </svg>
+    <span><strong>UI Preview Mode:</strong> Showing sample farmer records. MySQL persistence via parameterized raw SQL will be connected once the database stage is completed.</span>
+  </div>
+
+  <!-- ===== ACTION FEEDBACK BANNER ===== -->
+  <div id="farmerFeedback" class="app-alert" role="status" aria-live="polite" hidden>
+    <span id="farmerFeedbackText"></span>
+    <button type="button" class="app-alert-close" id="farmerFeedbackClose" aria-label="Dismiss message">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- ===== FARMERS TABLE CARD ===== -->
+  <!-- DUMMY_DATA: Initial rows from dashboard/views.py DUMMY_FARMERS -->
+  <section class="table-card" aria-label="Registered farmers">
+    <div class="farmers-toolbar">
+      <div class="search-box">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+        </span>
+        <input
+          type="search"
+          id="farmerSearchInput"
+          class="search-input"
+          placeholder="Search by farmer name or phone number..."
+          aria-label="Search farmers by name or phone number"
+        />
+        <button type="button" id="clearSearchBtn" class="search-clear-btn" aria-label="Clear search" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="toolbar-meta" id="farmersShowingCount">Showing {{ total_farmers }} of {{ total_farmers }} farmers</div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="data-table farmers-table" id="farmersTable">
+        <thead>
+          <tr>
+            <th scope="col">Farmer ID</th>
+            <th scope="col">Full Name</th>
+            <th scope="col">Phone Number</th>
+            <th scope="col">Address</th>
+            <th scope="col" class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="farmersTableBody">
+          {% for farmer in farmers %}
+          <tr data-farmer-id="{{ farmer.farmer_id }}">
+            <td class="farmer-id-cell"><span class="id-badge">{{ farmer.farmer_id }}</span></td>
+            <td class="farmer-name-cell">{{ farmer.full_name }}</td>
+            <td class="phone-cell">{{ farmer.phone }}</td>
+            <td class="address-cell">{{ farmer.address }}</td>
+            <td class="actions-cell">
+              <div class="row-actions">
+                <button type="button" class="action-btn action-view" data-action="view" data-id="{{ farmer.farmer_id }}" title="View farmer details" aria-label="View {{ farmer.full_name }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <span>View</span>
+                </button>
+                <button type="button" class="action-btn action-edit" data-action="edit" data-id="{{ farmer.farmer_id }}" title="Edit farmer" aria-label="Edit {{ farmer.full_name }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                  </svg>
+                  <span>Edit</span>
+                </button>
+                <button type="button" class="action-btn action-delete" data-action="delete" data-id="{{ farmer.farmer_id }}" title="Delete farmer" aria-label="Delete {{ farmer.full_name }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"/>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                  <span>Delete</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div id="farmersEmptyState" class="empty-state" hidden>
+      <div class="empty-state-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+      </div>
+      <h3 class="empty-state-title" id="emptyStateTitle">No matching farmers found</h3>
+      <p class="empty-state-desc" id="emptyStateDesc">Try adjusting your search query or add a new farmer.</p>
+      <button type="button" class="btn-secondary-app" id="resetSearchBtn">Clear Search</button>
+    </div>
+  </section>
+
+</div><!-- /.farmers-wrapper -->
+
+<!-- ===== MODAL: ADD / EDIT FARMER ===== -->
+<div class="modal-backdrop" id="farmerFormModal" role="dialog" aria-modal="true" aria-labelledby="farmerFormModalTitle" hidden>
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="farmerFormModalTitle">Add Farmer</h2>
+        <p class="modal-subtitle" id="farmerFormModalSubtitle">Enter the farmer's required details below.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="farmerForm" class="modal-form" novalidate>
+      <input type="hidden" id="editingFarmerId" value="" />
+
+      <div class="modal-id-row" id="editFarmerIdRow" hidden>
+        <span class="modal-id-label">Farmer ID:</span>
+        <span class="id-badge" id="editFarmerIdDisplay"></span>
+      </div>
+
+      <div class="form-field">
+        <label for="farmerFullName">Full Name <span class="required-star" aria-hidden="true">*</span></label>
+        <input
+          type="text"
+          id="farmerFullName"
+          name="full_name"
+          placeholder="e.g. Ram Bahadur Thapa"
+          required
+          aria-describedby="farmerFullNameError"
+        />
+        <p class="field-error-text" id="farmerFullNameError" aria-live="polite"></p>
+      </div>
+
+      <div class="form-field">
+        <label for="farmerPhone">Phone Number <span class="required-star" aria-hidden="true">*</span></label>
+        <input
+          type="tel"
+          id="farmerPhone"
+          name="phone"
+          placeholder="e.g. 9841234567"
+          required
+          aria-describedby="farmerPhoneError"
+        />
+        <p class="field-error-text" id="farmerPhoneError" aria-live="polite"></p>
+      </div>
+
+      <div class="form-field">
+        <label for="farmerAddress">Address <span class="required-star" aria-hidden="true">*</span></label>
+        <input
+          type="text"
+          id="farmerAddress"
+          name="address"
+          placeholder="e.g. Ward 4, Panchkhal, Kavre"
+          required
+          aria-describedby="farmerAddressError"
+        />
+        <p class="field-error-text" id="farmerAddressError" aria-live="polite"></p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary-app" data-modal-close>Cancel</button>
+        <button type="submit" class="btn-primary-app" id="saveFarmerBtn">Save Farmer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== MODAL: VIEW FARMER DETAILS ===== -->
+<div class="modal-backdrop" id="farmerViewModal" role="dialog" aria-modal="true" aria-labelledby="farmerViewModalTitle" hidden>
+  <div class="modal-dialog modal-dialog--sm">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="farmerViewModalTitle">Farmer Details</h2>
+        <p class="modal-subtitle">Registered farmer profile information.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <dl class="detail-list">
+        <div class="detail-row">
+          <dt>Farmer ID</dt>
+          <dd><span class="id-badge" id="viewFarmerId"></span></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Full Name</dt>
+          <dd id="viewFarmerName"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Phone Number</dt>
+          <dd id="viewFarmerPhone"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Address</dt>
+          <dd id="viewFarmerAddress"></dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary-app" id="viewToEditBtn">Edit Details</button>
+      <button type="button" class="btn-primary-app" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: DELETE CONFIRMATION ===== -->
+<div class="modal-backdrop" id="farmerDeleteModal" role="dialog" aria-modal="true" aria-labelledby="farmerDeleteModalTitle" hidden>
+  <div class="modal-dialog modal-dialog--sm">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="farmerDeleteModalTitle">Delete Farmer</h2>
+        <p class="modal-subtitle">Please confirm removal of this farmer record.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="delete-warning-box">
+        <p>Are you sure you want to remove <strong id="deleteFarmerName"></strong> (<span id="deleteFarmerId"></span>)?</p>
+        <p class="delete-warning-note">In the live database version, deleting a farmer will be restricted or logged appropriately to preserve milk collection and payment history.</p>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary-app" data-modal-close>Cancel</button>
+      <button type="button" class="btn-danger-app" id="confirmDeleteBtn">Delete Farmer</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ farmers_json|json_script:"farmersDataJson" }}
+<script src="{% static 'js/farmers.js' %}?v=1" defer></script>
+{% endblock %}
