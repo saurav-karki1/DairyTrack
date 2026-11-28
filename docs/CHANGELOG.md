@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.0] - 2026-11-28 (Daily Milk Collection UI — Frontend Only)
+
+### Added
+- Implemented the **Daily Milk Collection UI** (`templates/dashboard/milk_collection.html`, `static/js/milk_collection.js`, and new styles in `static/css/app.css`) at `/milk-collection/`:
+  - Page header with `Daily Milk Collection` title, today's date badge, and `Add Collection` button.
+  - Today's summary cards (`Today's Total Collection`, `Morning Collection`, `Evening Collection` in Litres) recalculated dynamically in the UI preview.
+  - Collection filters toolbar with search by farmer name, filter by date, filter by session (`All Sessions`, `Morning`, `Evening`), and reset button.
+  - Responsive collection records table (`Collection ID`, `Farmer Name`, `Date`, `Session`, `Quantity (Litres)`, and `Actions`: `View`, `Edit`, `Delete`).
+  - Add/Edit Milk Collection modal strictly limited to the 4 confirmed fields (`Farmer` searchable dropdown, `Collection Date`, `Session` Morning/Evening, `Quantity (Litres)`) with **no** Cow/Buffalo or Milk Type field.
+  - View Collection Details modal and Delete Confirmation modal.
+  - Clear UI-only preview notice; initial rows and farmer options come from `DUMMY_DATA` in `dashboard/views.py`.
+
+### Changed
+- Updated `dashboard/views.py` (`milk_collection_view` + `_build_dummy_collections`) to render `dashboard/milk_collection.html` instead of the placeholder template.
+- Bumped `app.css` cache-buster to `?v=3` in `templates/base_app.html` (sidebar and top navbar remain unchanged).
+- Updated `README.md`, `docs/PLAN.md`, `docs/SPEC.md`, and `docs/TASKS.md` to record Daily Milk Collection UI completion while keeping MySQL persistence, fat/SNF, pricing, and payment calculations clearly marked as pending.
+
 ## [0.6.0] - 2026-11-28 (Farmer Management UI — Frontend Only)
 
 ### Added

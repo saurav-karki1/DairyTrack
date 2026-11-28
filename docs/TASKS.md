@@ -73,13 +73,14 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 
 ---
 
-## Stage 5: Core Cooperative Modules *(In Progress — Farmer UI Completed / Backend Pending)*
+## Stage 5: Core Cooperative Modules *(In Progress — Farmer & Milk Collection UIs Completed / Backend Pending)*
 - [x] **Farmer Management UI (Frontend Only):** Build responsive `/farmers/` page (`templates/dashboard/farmers.html`, `static/js/farmers.js`, `static/css/app.css`) with total count, search by name/phone, farmer table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit modal limited to the 3 confirmed fields (`Full Name`, `Phone Number`, `Address`), View details modal, and Delete confirmation modal using clearly labeled `DUMMY_DATA`
 - [ ] **Farmer Management Backend (PENDING Database Stage):** Connect Farmer CRUD to MySQL using parameterized raw SQL with strict `cooperative_id` tenant isolation once Stage 3 MySQL connection and schema are ready
+- [x] **Daily Milk Collection UI (Frontend Only):** Build responsive `/milk-collection/` page (`templates/dashboard/milk_collection.html`, `static/js/milk_collection.js`, `static/css/app.css`) with today's summary cards (`Today's Total`, `Morning`, `Evening`), farmer search, date/session filters, collection table (`Collection ID`, `Farmer Name`, `Date`, `Session`, `Quantity (Litres)`, `Actions`), Add/Edit modal with searchable farmer dropdown and strictly 4 fields (`Farmer`, `Collection Date`, `Session`, `Quantity (Litres)` — single milk category, no Cow/Buffalo field), View modal, and Delete confirmation modal using `DUMMY_DATA`
+- [ ] **Milk Collection Backend (PENDING Database Stage):** Connect Daily Milk Collection CRUD, quality/pricing integration, and historical snapshots to MySQL using parameterized raw SQL scoped by `cooperative_id`
 - [ ] Implement Employee Management (cooperative-scoped non-login staff records)
 - [ ] Implement Quality Testing Management (manual test entry, flexible intervals, historical retention, pricing-period linkage)
 - [ ] Implement Milk Pricing & Rate Management (configurable rate-chart and formula rules, historical preservation)
-- [ ] Implement Milk Collection Management (morning/evening sessions, quantity, auto-calculation, snapshot preservation, duplicate safeguards)
 - [ ] Implement Payment Management (flexible periods, historical calculation respect, full/partial/multiple payments, balance tracking, double-payment prevention)
 - [ ] Implement Audit Logging for protected corrections and configuration changes
 

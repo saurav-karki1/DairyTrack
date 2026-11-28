@@ -79,12 +79,13 @@ The cooperative **Administrator** accesses and manages all cooperative modules f
   - Parameterized raw SQL CRUD against MySQL scoped by `cooperative_id` once the database connection and finalized schema are ready.
 - **Rules:** One cooperative administrator manages all farmers; farmers do not have login accounts.
 
-### Module 3: Milk Collection Management *(APPROVED)*
-- **One common milk product** for pricing purposes (**cow/buffalo-specific pricing is NOT required**).
-- Record daily milk collections with **Morning** and **Evening** sessions.
-- Capture farmer reference, collection date, session, milk quantity, quality measurements (Fat and SNF as applicable), applied rate, automatic calculated amount (NPR, 2 decimal places), and recorded operator.
-- Preserve historical rates and collection calculations on saved records.
-- Duplicate-entry safeguards to prevent accidental errors *(exact workflow rules to be validated in Stage 2)*.
+### Module 3: Milk Collection Management *(Frontend UI COMPLETED / Backend PENDING)*
+- **Implemented (Frontend Only):**
+  - Daily Milk Collection page (`templates/dashboard/milk_collection.html` at `/milk-collection/`) with `Today's Total Collection`, `Morning Collection`, and `Evening Collection` summary cards, farmer search, date/session filters, collection table (`Collection ID`, `Farmer Name`, `Date`, `Session`, `Quantity (Litres)`, `Actions`), Add/Edit modal with searchable farmer dropdown and strictly 4 fields (`Farmer`, `Collection Date`, `Session`, `Quantity (Litres)`), View details modal, and Delete confirmation modal using `DUMMY_DATA`.
+- **Approved Rules & Pending Backend:**
+  - **One common milk category** — no Cow/Buffalo selection or separate milk types.
+  - Record daily milk collections with `Morning` and `Evening` sessions in litres, belonging to a registered farmer.
+  - Pending backend work: MySQL persistence via parameterized raw SQL scoped by `cooperative_id`, quality/rate snapshot linkage, automatic NPR amount calculation (2 decimal places), and duplicate-entry safeguards.
 
 ### Module 4: Quality Testing Management *(Core APPROVED / Lab & Validity Rules PENDING DESIGN)*
 - **APPROVED:**

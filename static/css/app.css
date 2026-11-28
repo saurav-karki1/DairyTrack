@@ -1196,4 +1196,245 @@ body.sidebar-collapsed .nav-icon     { margin: 0; }
   .detail-row { grid-template-columns: 1fr; gap: 4px; }
 }
 
+/* =========================================================
+   DAILY MILK COLLECTION PAGE
+   ========================================================= */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.collection-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.collection-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.collection-cards-grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.collection-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--topnav-border);
+  flex-wrap: wrap;
+}
+
+.collection-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.collection-filters .search-box {
+  min-width: 210px;
+  max-width: 290px;
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+}
+
+.filter-control {
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
+}
+.filter-control:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.12);
+}
+
+.btn-sm-app {
+  padding: 8px 12px;
+  font-size: 0.82rem;
+}
+
+/* Searchable Farmer Combobox inside Modal */
+.searchable-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchable-select-input {
+  padding-right: 36px !important;
+}
+
+.searchable-select-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition), color var(--transition);
+}
+.searchable-select-toggle:hover {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+.searchable-select-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.searchable-dropdown-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 210px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid #cbd5e1;
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.15);
+  padding: 4px;
+  z-index: 600;
+}
+
+.searchable-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.86rem;
+  transition: background 120ms ease;
+}
+.searchable-option:hover,
+.searchable-option.is-highlighted {
+  background: var(--brand-soft);
+}
+.searchable-option.is-selected {
+  background: var(--brand-primary-light);
+  color: var(--brand-primary);
+}
+
+.searchable-option-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.searchable-option-meta {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.searchable-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+}
+
+/* Session Radio Toggle Pills */
+.field-label-text {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.session-toggle-group {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.session-option {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.session-option input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.session-option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.session-option input[type="radio"]:checked + span {
+  background: var(--brand-primary-light);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.session-option input[type="radio"]:focus-visible + span {
+  box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.16);
+}
+
+@media (max-width: 900px) {
+  .collection-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .collection-header-actions { width: 100%; justify-content: space-between; }
+  .collection-cards-grid { grid-template-columns: 1fr; }
+  .collection-filters .search-box,
+  .filter-group,
+  .filter-control {
+    width: 100%;
+    max-width: 100%;
+  }
+  .searchable-option {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+}
+
+
 

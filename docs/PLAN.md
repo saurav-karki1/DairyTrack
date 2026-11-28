@@ -48,10 +48,10 @@ The system replaces paper registers and manual calculations for farmer registrat
 
 ### Stage 5: Core Cooperative Modules *(In Progress)*
 - **Farmer Management *(Frontend UI Completed / Backend Pending)*:** Built the `/farmers/` UI page with total farmer count, live search by name/phone, farmer table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit modal limited to the three confirmed fields (`Full Name`, `Phone Number`, `Address`), View details modal, and Delete confirmation modal using `DUMMY_DATA`. Parameterized raw SQL persistence against MySQL remains pending Stage 3 database setup.
+- **Milk Collection Management *(Frontend UI Completed / Backend Pending)*:** Built the `/milk-collection/` UI page with today's collection summary cards (`Today's Total`, `Morning`, `Evening`), farmer search, date/session filters, collection table, Add/Edit modal with a searchable farmer dropdown and strictly 4 fields (`Farmer`, `Collection Date`, `Session`, `Quantity (Litres)` — single milk category, no Cow/Buffalo distinction), View modal, and Delete confirmation modal using `DUMMY_DATA`. MySQL persistence, rate/amount calculations, and duplicate safeguards remain pending backend stages.
 - **Employee Management:** Cooperative-scoped employee record management (without employee login accounts).
 - **Quality Testing Management:** Manually initiated testing with flexible intervals, historical retention, and pricing-period linkage per Stage 2 design.
 - **Milk Pricing & Rate Management:** Source-code-free configuration for rate-chart and mathematical-formula pricing with historical preservation.
-- **Milk Collection Management:** Morning/evening sessions, quantity entry, automatic rate/amount calculation, historical snapshot preservation, and duplicate safeguards.
 - **Payment Management:** Flexible payment periods, accurate historical earnings calculation, full/partial/multiple payments, outstanding balance tracking, and double-settlement prevention.
 - **Audit Logging:** Track authorized record corrections and critical configuration changes.
 

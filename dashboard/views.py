@@ -6,6 +6,7 @@ Real data will be fetched from MySQL using parameterized raw SQL in a later
 backend implementation stage.
 """
 
+import datetime
 import json
 from django.shortcuts import render
 
@@ -91,18 +92,59 @@ def farmers_view(request):
     return render(request, "dashboard/farmers.html", context)
 
 
-# --- Placeholder views for modules not yet implemented ---
+def _build_dummy_collections():
+    """
+    Build sample milk collection records anchored to today's date so the
+    Daily Milk Collection summary cards (Today Total / Morning / Evening)
+    match the sample table rows accurately.
+    """
+    today = datetime.date.today()
+    yesterday = (today - datetime.timedelta(days=1)).isoformat()
+    two_days_ago = (today - datetime.timedelta(days=2)).isoformat()
+    today_str = today.isoformat()
+
+    records = [
+        {"collection_id": "MC-001", "farmer_id": "F-001", "farmer_name": "Ram Bahadur Thapa",  "collection_date": today_str,    "session": "Morning", "quantity": 8.50},
+        {"collection_id": "MC-002", "farmer_id": "F-002", "farmer_name": "Sita Devi Sharma",   "collection_date": today_str,    "session": "Morning", "quantity": 6.25},
+        {"collection_id": "MC-003", "farmer_id": "F-003", "farmer_name": "Hari Prasad Paudel", "collection_date": today_str,    "session": "Morning", "quantity": 10.00},
+        {"collection_id": "MC-004", "farmer_id": "F-004", "farmer_name": "Kamala Karki",       "collection_date": today_str,    "session": "Evening", "quantity": 7.50},
+        {"collection_id": "MC-005", "farmer_id": "F-005", "farmer_name": "Bishnu Maya Gurung", "collection_date": today_str,    "session": "Evening", "quantity": 9.00},
+        {"collection_id": "MC-006", "farmer_id": "F-006", "farmer_name": "Laxman Adhikari",    "collection_date": yesterday,    "session": "Morning", "quantity": 5.50},
+        {"collection_id": "MC-007", "farmer_id": "F-007", "farmer_name": "Gita Kumari Tamang", "collection_date": yesterday,    "session": "Evening", "quantity": 7.00},
+        {"collection_id": "MC-008", "farmer_id": "F-008", "farmer_name": "Nabin Raj Bhandari", "collection_date": two_days_ago, "session": "Morning", "quantity": 11.25},
+    ]
+    return today_str, records
 
 
 def milk_collection_view(request):
-    """Placeholder: Daily Milk Collection module (not yet implemented)."""
-    return render(request, "dashboard/placeholder.html", {
+    """Render the Daily Milk Collection UI page with DUMMY_DATA (MySQL CRUD pending)."""
+    today_str, collections = _build_dummy_collections()
+    today_morning = sum(
+        row["quantity"]
+        for row in collections
+        if row["collection_date"] == today_str and row["session"] == "Morning"
+    )
+    today_evening = sum(
+        row["quantity"]
+        for row in collections
+        if row["collection_date"] == today_str and row["session"] == "Evening"
+    )
+    context = {
         "page_title": "Daily Milk Collection",
         "active_nav": "milk_collection",
-        "module_name": "Daily Milk Collection",
-        "module_description": "Record morning and evening milk collection quantities for each farmer.",
-        "module_icon": "milk",
-    })
+        "today_date": today_str,
+        "today_total_litres": today_morning + today_evening,
+        "today_morning_litres": today_morning,
+        "today_evening_litres": today_evening,
+        "collections": collections,
+        "total_collections": len(collections),
+        "farmers_json": DUMMY_FARMERS,
+        "collections_json": collections,
+    }
+    return render(request, "dashboard/milk_collection.html", context)
+
+
+# --- Placeholder views for modules not yet implemented ---
 
 
 def fat_snf_view(request):

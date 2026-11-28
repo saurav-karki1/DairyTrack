@@ -1,0 +1,400 @@
+{% extends "base_app.html" %}
+{% load static %}
+
+{% block page_title %}Daily Milk Collection{% endblock %}
+
+{% block content %}
+<div class="collection-wrapper">
+
+  <!-- ===== PAGE HEADER ===== -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-heading">Daily Milk Collection</h1>
+      <p class="page-subheading">Record and manage daily morning and evening milk collection entries.</p>
+    </div>
+    <div class="collection-header-actions">
+      <span class="date-badge">Today: {{ today_date }}</span>
+      <button type="button" class="btn-primary-app" id="addCollectionBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span>Add Collection</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== UI-ONLY STATUS NOTICE ===== -->
+  <div class="ui-notice-banner" role="note">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+    </svg>
+    <span><strong>UI Preview Mode:</strong> Showing sample milk collection entries and farmers. MySQL persistence, pricing, and quality calculations will be connected in later backend stages.</span>
+  </div>
+
+  <!-- ===== SUMMARY CARDS (TODAY) ===== -->
+  <!-- DUMMY_DATA: Initial summary totals calculated from DUMMY_COLLECTIONS for today -->
+  <section class="cards-grid collection-cards-grid" aria-label="Today's milk collection summary">
+    <div class="summary-card card-teal" id="cardTodayTotalCollection">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 2h8l1 5H7L8 2z"/><path d="M7 7c0 7 2 11 5 13 3-2 5-6 5-13"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value"><span id="todayTotalLitres">{{ today_total_litres|floatformat:2 }}</span><span class="card-unit">L</span></div>
+        <div class="card-label">Today's Total Collection</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-amber" id="cardTodayMorningCollection">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/>
+          <line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/>
+          <line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value"><span id="todayMorningLitres">{{ today_morning_litres|floatformat:2 }}</span><span class="card-unit">L</span></div>
+        <div class="card-label">Morning Collection</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-indigo" id="cardTodayEveningCollection">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value"><span id="todayEveningLitres">{{ today_evening_litres|floatformat:2 }}</span><span class="card-unit">L</span></div>
+        <div class="card-label">Evening Collection</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== ACTION FEEDBACK BANNER ===== -->
+  <div id="collectionFeedback" class="app-alert" role="status" aria-live="polite" hidden>
+    <span id="collectionFeedbackText"></span>
+    <button type="button" class="app-alert-close" id="collectionFeedbackClose" aria-label="Dismiss message">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- ===== COLLECTION RECORDS TABLE CARD ===== -->
+  <!-- DUMMY_DATA: Initial rows built from dashboard/views.py sample collections -->
+  <section class="table-card" aria-label="Daily milk collection records">
+    <div class="collection-toolbar">
+      <div class="collection-filters">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </span>
+          <input
+            type="search"
+            id="collectionSearchInput"
+            class="search-input"
+            placeholder="Search by farmer name..."
+            aria-label="Search collection records by farmer name"
+          />
+          <button type="button" id="clearCollectionSearchBtn" class="search-clear-btn" aria-label="Clear search" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="filter-group">
+          <label for="filterDateInput" class="sr-only">Filter by date</label>
+          <input
+            type="date"
+            id="filterDateInput"
+            class="filter-control"
+            aria-label="Filter by collection date"
+          />
+        </div>
+
+        <div class="filter-group">
+          <label for="filterSessionSelect" class="sr-only">Filter by session</label>
+          <select id="filterSessionSelect" class="filter-control" aria-label="Filter by session">
+            <option value="">All Sessions</option>
+            <option value="Morning">Morning</option>
+            <option value="Evening">Evening</option>
+          </select>
+        </div>
+
+        <button type="button" id="resetFiltersBtn" class="btn-secondary-app btn-sm-app" hidden>Reset</button>
+      </div>
+
+      <div class="toolbar-meta" id="collectionsShowingCount">
+        Showing {{ total_collections }} of {{ total_collections }} records
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="data-table collections-table" id="collectionsTable">
+        <thead>
+          <tr>
+            <th scope="col">Collection ID</th>
+            <th scope="col">Farmer Name</th>
+            <th scope="col">Date</th>
+            <th scope="col">Session</th>
+            <th scope="col">Quantity (Litres)</th>
+            <th scope="col" class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="collectionsTableBody">
+          {% for row in collections %}
+          <tr data-collection-id="{{ row.collection_id }}">
+            <td class="collection-id-cell"><span class="id-badge">{{ row.collection_id }}</span></td>
+            <td class="farmer-name-cell">{{ row.farmer_name }}</td>
+            <td class="date-cell">{{ row.collection_date }}</td>
+            <td>
+              <span class="badge {% if row.session == 'Morning' %}badge-morning{% else %}badge-evening{% endif %}">
+                {{ row.session }}
+              </span>
+            </td>
+            <td class="quantity-cell">{{ row.quantity|floatformat:2 }} L</td>
+            <td class="actions-cell">
+              <div class="row-actions">
+                <button type="button" class="action-btn action-view" data-action="view" data-id="{{ row.collection_id }}" title="View collection details" aria-label="View {{ row.collection_id }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <span>View</span>
+                </button>
+                <button type="button" class="action-btn action-edit" data-action="edit" data-id="{{ row.collection_id }}" title="Edit collection" aria-label="Edit {{ row.collection_id }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                  </svg>
+                  <span>Edit</span>
+                </button>
+                <button type="button" class="action-btn action-delete" data-action="delete" data-id="{{ row.collection_id }}" title="Delete collection" aria-label="Delete {{ row.collection_id }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"/>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                  <span>Delete</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div id="collectionsEmptyState" class="empty-state" hidden>
+      <div class="empty-state-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 2h8l1 5H7L8 2z"/><path d="M7 7c0 7 2 11 5 13 3-2 5-6 5-13"/>
+        </svg>
+      </div>
+      <h3 class="empty-state-title" id="collectionEmptyTitle">No matching collection records found</h3>
+      <p class="empty-state-desc" id="collectionEmptyDesc">Try adjusting the search or filter criteria, or add a new milk collection entry.</p>
+      <button type="button" class="btn-secondary-app" id="emptyResetFiltersBtn">Reset Filters</button>
+    </div>
+  </section>
+
+</div><!-- /.collection-wrapper -->
+
+<!-- ===== MODAL: ADD / EDIT COLLECTION (ONLY 4 FIELDS) ===== -->
+<div class="modal-backdrop" id="collectionFormModal" role="dialog" aria-modal="true" aria-labelledby="collectionFormModalTitle" hidden>
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="collectionFormModalTitle">Add Milk Collection</h2>
+        <p class="modal-subtitle" id="collectionFormModalSubtitle">Select a farmer and record the collected milk quantity.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="collectionForm" class="modal-form" novalidate>
+      <input type="hidden" id="editingCollectionId" value="" />
+
+      <div class="modal-id-row" id="editCollectionIdRow" hidden>
+        <span class="modal-id-label">Collection ID:</span>
+        <span class="id-badge" id="editCollectionIdDisplay"></span>
+      </div>
+
+      <!-- 1. Searchable Farmer Dropdown -->
+      <div class="form-field" id="farmerSelectField">
+        <label for="farmerComboboxInput">Farmer <span class="required-star" aria-hidden="true">*</span></label>
+        <input type="hidden" id="selectedFarmerId" name="farmer_id" value="" />
+        <div class="searchable-select" id="farmerSearchableSelect">
+          <input
+            type="text"
+            id="farmerComboboxInput"
+            class="searchable-select-input"
+            placeholder="Search and select a farmer..."
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="farmerDropdownList"
+            aria-describedby="collectionFarmerError"
+            required
+          />
+          <button
+            type="button"
+            id="farmerDropdownToggle"
+            class="searchable-select-toggle"
+            aria-label="Toggle farmer list"
+            tabindex="-1"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
+          <ul class="searchable-dropdown-list" id="farmerDropdownList" role="listbox" hidden></ul>
+        </div>
+        <p class="field-error-text" id="collectionFarmerError" aria-live="polite"></p>
+      </div>
+
+      <!-- 2. Collection Date -->
+      <div class="form-field">
+        <label for="collectionDate">Collection Date <span class="required-star" aria-hidden="true">*</span></label>
+        <input
+          type="date"
+          id="collectionDate"
+          name="collection_date"
+          required
+          aria-describedby="collectionDateError"
+        />
+        <p class="field-error-text" id="collectionDateError" aria-live="polite"></p>
+      </div>
+
+      <!-- 3. Session (Morning / Evening) -->
+      <div class="form-field">
+        <span class="field-label-text">Session <span class="required-star" aria-hidden="true">*</span></span>
+        <div class="session-toggle-group" role="radiogroup" aria-label="Collection session">
+          <label class="session-option">
+            <input type="radio" name="session" value="Morning" id="sessionMorning" checked />
+            <span>Morning</span>
+          </label>
+          <label class="session-option">
+            <input type="radio" name="session" value="Evening" id="sessionEvening" />
+            <span>Evening</span>
+          </label>
+        </div>
+        <p class="field-error-text" id="collectionSessionError" aria-live="polite"></p>
+      </div>
+
+      <!-- 4. Quantity (Litres) -->
+      <div class="form-field">
+        <label for="collectionQuantity">Quantity (Litres) <span class="required-star" aria-hidden="true">*</span></label>
+        <input
+          type="number"
+          id="collectionQuantity"
+          name="quantity"
+          step="0.01"
+          min="0.01"
+          placeholder="e.g. 8.5"
+          required
+          aria-describedby="collectionQuantityError"
+        />
+        <p class="field-error-text" id="collectionQuantityError" aria-live="polite"></p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary-app" data-modal-close>Cancel</button>
+        <button type="submit" class="btn-primary-app" id="saveCollectionBtn">Save Collection</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== MODAL: VIEW COLLECTION DETAILS ===== -->
+<div class="modal-backdrop" id="collectionViewModal" role="dialog" aria-modal="true" aria-labelledby="collectionViewModalTitle" hidden>
+  <div class="modal-dialog modal-dialog--sm">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="collectionViewModalTitle">Collection Details</h2>
+        <p class="modal-subtitle">Milk collection entry summary.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <dl class="detail-list">
+        <div class="detail-row">
+          <dt>Collection ID</dt>
+          <dd><span class="id-badge" id="viewCollectionId"></span></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Farmer</dt>
+          <dd id="viewCollectionFarmer"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Date</dt>
+          <dd id="viewCollectionDate"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Session</dt>
+          <dd><span class="badge" id="viewCollectionSession"></span></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Quantity</dt>
+          <dd id="viewCollectionQuantity"></dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary-app" id="viewCollectionToEditBtn">Edit Entry</button>
+      <button type="button" class="btn-primary-app" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL: DELETE CONFIRMATION ===== -->
+<div class="modal-backdrop" id="collectionDeleteModal" role="dialog" aria-modal="true" aria-labelledby="collectionDeleteModalTitle" hidden>
+  <div class="modal-dialog modal-dialog--sm">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="collectionDeleteModalTitle">Delete Collection Record</h2>
+        <p class="modal-subtitle">Please confirm removal of this collection entry.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="delete-warning-box">
+        <p>Are you sure you want to delete collection <strong id="deleteCollectionId"></strong> for <strong id="deleteCollectionFarmer"></strong>?</p>
+        <p class="delete-warning-note" id="deleteCollectionMeta"></p>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary-app" data-modal-close>Cancel</button>
+      <button type="button" class="btn-danger-app" id="confirmDeleteCollectionBtn">Delete Record</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ farmers_json|json_script:"collectionFarmersJson" }}
+{{ collections_json|json_script:"collectionRecordsJson" }}
+{{ today_date|json_script:"collectionTodayDateJson" }}
+<script src="{% static 'js/milk_collection.js' %}?v=1" defer></script>
+{% endblock %}
