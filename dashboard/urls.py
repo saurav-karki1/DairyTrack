@@ -37,6 +37,9 @@ urlpatterns = [
     path("payments-dues/<int:payment_id>/detail/", views.payment_detail,      name="payment_detail"),
     path("payments-dues/history/",                 views.payment_history_api, name="payment_history_api"),
 
-    # Reports
-    path("reports/",       views.reports_view,  name="reports"),
+    # Reports & Analytics
+    path("reports/",            views.reports_view,       name="reports"),
+    path("reports/data/",       views.reports_data_api,   name="reports_data_api"),
+    path("reports/export/csv/", views.reports_export_csv, name="reports_export_csv"),
+    path("reports/export/pdf/", views.reports_export_pdf, name="reports_export_pdf"),
 ]

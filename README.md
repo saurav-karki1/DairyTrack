@@ -28,28 +28,22 @@ Village-level dairy cooperatives manage daily milk collection, farmer accounts, 
 
 ## Main Functional Modules
 
-1. **Authentication & Cooperative Onboarding** — Common Login and Cooperative Registration **frontend UI completed** (`/login/`, `/register/`). Backend authentication, sessions, password hashing, logout, password changes, and MySQL persistence remain **pending**.
-2. **Farmer Management** *(Frontend UI Completed / Backend Pending)* — `/farmers/` UI implemented with total farmer count, search by name/phone, farmer listing table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit form strictly using the three confirmed fields (`Full Name`, `Phone Number`, `Address`), View details, and Delete confirmation using `DUMMY_DATA`. MySQL raw SQL persistence remains **pending**.
-3. **Milk Collection Management** *(Frontend UI Completed / Backend Pending)* — `/milk-collection/` UI implemented with today's collection summary cards, search/date/session filters, collection table (`Collection ID`, `Farmer Name`, `Date`, `Session`, `Quantity (Litres)`, `Actions`), searchable farmer dropdown, and Add/Edit form limited to `Farmer`, `Collection Date`, `Session` (`Morning`/`Evening`), and `Quantity (Litres)` (single milk category, no Cow/Buffalo distinction). MySQL persistence and quality/rate/payment calculations remain **pending**.
-4. **Quality Testing Management** *(Planned)* — Manually initiated testing with flexible intervals and historical record retention (exact lab inputs and validity rules pending design).
-5. **Milk Pricing & Rate Management** *(Planned)* — Configurable rate-chart and mathematical-formula pricing for a single common milk product, preserving historical rates.
-6. **Payment Management** *(Planned)* — Flexible payment periods, full and partial payments, multiple payments, outstanding balance tracking, statements, and double-settlement prevention.
-7. **Dashboard & Reports** *(Planned)* — Tenant-isolated cooperative metrics, collection summaries, quality reports, payment statements, outstanding balances, and financial reports (with print/PDF support where appropriate).
+1. **Authentication & Cooperative Onboarding** — Common Login (`/login/`) and Cooperative Registration (`/register/`) with Django auth, password hashing, sessions, CSRF protection, and atomic cooperative/admin MySQL creation.
+2. **Farmer Management** — `/farmers/` CRUD using parameterized raw SQL scoped by `cooperative_id`, live search, View details, and Delete confirmation.
+3. **Milk Collection Management** — `/milk-collection/` CRUD with Morning/Evening sessions, searchable farmer dropdown, Rate/L & Total snapshots, payment-allocation protection on edit/delete, and Asia/Kathmandu future-date prevention (today and historical backdated entries permitted).
+4. **Quality Testing Management** — `/fat-snf-test/` manually initiated quality testing supporting Digital Analyzer (`DIRECT_SNF`) and Manual Lactometer (`LACTO_CALC`) with historical retention and calculated Rate/L preview.
+5. **Milk Pricing & Rate Management** — `/rates/set/` active Fat and SNF unit rate configuration preserving historical rate snapshots.
+6. **Payment Management** — `/payments-dues/` flexible payment periods (Daily, Weekly, Fortnightly, Monthly, Custom Range), FIFO auto-allocation, full/partial/multiple settlements, non-deletable payment audit history, and Asia/Kathmandu future-date prevention.
+7. **Dashboard & Reports** — `/dashboard/` live metrics & 7-day charts, plus `/reports/` Reports & Analytics across all 9 report categories, Morning vs Evening comparisons, Chart.js graphs, Print layout, CSV export, and PDF export.
 
 ## Current Development Status
 
 - **Completed:**
-  - Python 3.14 virtual environment (`venv`), `Django 6.1.3`, and `mysqlclient 2.3.2` installed.
-  - Django project initialized (`django-admin startproject config .`); `python manage.py check` passes.
-  - Git repository initialized on `main`.
-  - Project documentation baseline established.
-  - **Authentication UI (Frontend Only):** Responsive Login (`/login/`) and Cooperative Registration (`/register/`) pages with Django templates, HTML5, CSS3, and Vanilla JS.
-  - **Dashboard & Navigation UI (Frontend Only):** Full administrator dashboard layout with sidebar navigation, 6 summary cards, morning/evening collection chart (Chart.js CDN), and recent activity tables — all using clearly labeled `DUMMY_DATA` pending MySQL integration. Placeholder pages implemented for remaining unbuilt modules.
-  - **Farmer Management UI (Frontend Only):** Responsive `/farmers/` page with total farmer count, search by name/phone, farmer listing table (`Farmer ID`, `Full Name`, `Phone Number`, `Address`, `Actions`), Add/Edit modal limited to the 3 confirmed fields (`Full Name`, `Phone Number`, `Address`), View details modal, and Delete confirmation modal using `DUMMY_DATA`.
-  - **Daily Milk Collection UI (Frontend Only):** Responsive `/milk-collection/` page with today's collection summary cards (`Today's Total`, `Morning`, `Evening`), farmer search, date/session filters, collection table, searchable farmer dropdown, and Add/Edit modal limited to `Farmer`, `Collection Date`, `Session`, and `Quantity (Litres)` (single milk category, no Cow/Buffalo field) using `DUMMY_DATA`.
-- **Pending:**
-  - **Backend authentication** (login verification, cooperative/admin DB creation, session management, password hashing) remains pending.
-  - MySQL configuration (`config/settings.py` currently retains Django's default SQLite placeholder), MySQL tables, and backend business CRUD (including parameterized raw SQL for Farmer Management and Daily Milk Collection) remain pending.
+  - Python 3.14 virtual environment (`venv`), `Django 6.1.3`, `mysqlclient 2.3.2`, and `tzdata 2026.6` installed.
+  - MySQL schema (`sql/schema.sql`, `sql/create_tables.py`) with 8 tenant-isolated tables (`cooperatives`, `administrator_accounts`, `farmers`, `milk_rates`, `milk_quality_tests`, `milk_collections`, `farmer_payments`, `payment_allocations`).
+  - Parameterized raw SQL data layer (`core/db.py`, `core/reports.py`), `Decimal` calculations (`core/calculations.py`), and dependency-free PDF generator (`core/pdf_export.py`).
+  - Full backend + frontend implementation of Authentication, Dashboard, Farmer Management, Daily Milk Collection, Fat & SNF Testing & Rates, Farmer Payment Management, and Reports & Analytics (with CSV, PDF, and Print support).
+  - Automated backend and MySQL integration tests (`dashboard/tests.py`).
 
 ## Project Structure
 

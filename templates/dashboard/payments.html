@@ -252,7 +252,7 @@
       <div class="form-row-2">
         <div class="form-field">
           <label for="payDate">Payment Date <span class="required-star">*</span></label>
-          <input type="date" id="payDate" name="payment_date" value="{{ today_date }}" required aria-describedby="payDateError" />
+          <input type="date" id="payDate" name="payment_date" value="{{ today_date }}" max="{{ today_date }}" required aria-describedby="payDateError" />
           <p class="field-error-text" id="payDateError" aria-live="polite"></p>
         </div>
         <div class="form-field">
@@ -376,6 +376,6 @@
 {{ summary_json|json_script:"paymentSummaryJson" }}
 {{ history_json|json_script:"paymentHistoryJson" }}
 {{ today_date|json_script:"paymentTodayDateJson" }}
-<script src="{% static 'js/payments.js' %}?v=1" defer></script>
+<script src="{% static 'js/payments.js' %}?v=2" defer></script>
 {% endblock %}
 

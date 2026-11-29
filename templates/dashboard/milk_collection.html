@@ -264,6 +264,7 @@
           type="date"
           id="collectionDate"
           name="collection_date"
+          max="{{ today_date }}"
           required
           aria-describedby="collectionDateError"
         />
@@ -399,6 +400,6 @@
 {{ farmers_json|json_script:"collectionFarmersJson" }}
 {{ collections_json|json_script:"collectionRecordsJson" }}
 {{ today_date|json_script:"collectionTodayDateJson" }}
-<script src="{% static 'js/milk_collection.js' %}?v=1" defer></script>
+<script src="{% static 'js/milk_collection.js' %}?v=2" defer></script>
 {% endblock %}
 

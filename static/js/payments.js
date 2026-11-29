@@ -426,6 +426,28 @@
       });
   }
 
+  if (payDateInput && todayStr) {
+    payDateInput.max = todayStr;
+  }
+
+  function validatePaymentDateValue(pDate) {
+    if (!pDate) return 'Payment date is required.';
+    if (todayStr && pDate > todayStr) {
+      return 'Payment date cannot be in the future. Please select today (' + todayStr + ') or an earlier date.';
+    }
+    return '';
+  }
+
+  if (payDateInput) {
+    payDateInput.addEventListener('change', function () {
+      setError('payDateError', validatePaymentDateValue(payDateInput.value));
+    });
+    payDateInput.addEventListener('input', function () {
+      var msg = validatePaymentDateValue(payDateInput.value);
+      setError('payDateError', msg && payDateInput.value ? msg : '');
+    });
+  }
+
   function openRecordPaymentModal(preselectFarmerId) {
     if (paymentForm) paymentForm.reset();
     setError('payFarmerError', '');
@@ -436,7 +458,10 @@
     var e = periodEndInput ? periodEndInput.value : '';
     if (payPeriodStart) payPeriodStart.value = s;
     if (payPeriodEnd) payPeriodEnd.value = e;
-    if (payDateInput) payDateInput.value = todayStr;
+    if (payDateInput) {
+      if (todayStr) payDateInput.max = todayStr;
+      payDateInput.value = todayStr;
+    }
 
     if (preselectFarmerId && payFarmerSelect) {
       payFarmerSelect.value = String(preselectFarmerId);
@@ -493,8 +518,9 @@
         setError('payFarmerError', 'Please select a farmer.');
         valid = false;
       }
-      if (!pDate) {
-        setError('payDateError', 'Payment date is required.');
+      var payDateErr = validatePaymentDateValue(pDate);
+      if (payDateErr) {
+        setError('payDateError', payDateErr);
         valid = false;
       }
       if (!pStart || !pEnd || pStart > pEnd) {
@@ -534,7 +560,7 @@
         .then(function (data) {
           if (savePaymentBtn) savePaymentBtn.disabled = false;
           if (!data.ok) {
-            setError('payAmountError', data.error || 'Could not record payment.');
+            setError(data.field === 'payment_date' ? 'payDateError' : 'payAmountError', data.error || 'Could not record payment.');
             return;
           }
           if (data.payment) {

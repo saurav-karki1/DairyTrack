@@ -1,0 +1,192 @@
+{% extends "base_app.html" %}
+{% load static %}
+
+{% block page_title %}Reports &amp; Analytics{% endblock %}
+
+{% block extra_head %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="collection-wrapper reports-wrapper">
+
+  <!-- ===== PRINT-ONLY HEADER ===== -->
+  <div class="print-only-header" id="printReportHeader">
+    <div class="print-coop-name">{{ cooperative_name }}</div>
+    <h1 class="print-report-title" id="printReportTitle">{{ initial_report_json.report_title }}</h1>
+    <div class="print-report-meta" id="printReportMeta">
+      Period: {{ initial_report_json.period_start }} to {{ initial_report_json.period_end }}
+    </div>
+  </div>
+
+  <!-- ===== PAGE HEADER ===== -->
+  <div class="page-header no-print">
+    <div>
+      <h1 class="page-heading">Reports &amp; Analytics</h1>
+      <p class="page-subheading">Collection summaries, farmer statements, payment dues, Morning vs Evening comparisons, and Fat/SNF quality analysis.</p>
+    </div>
+    <div class="collection-header-actions report-export-actions">
+      <button type="button" class="btn-secondary-app" id="printReportBtn" title="Print report">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9"/>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+          <rect x="6" y="14" width="12" height="8"/>
+        </svg>
+        <span>Print</span>
+      </button>
+      <a href="{% url 'reports_export_csv' %}?report={{ initial_report_json.report_type }}&start={{ initial_report_json.period_start }}&end={{ initial_report_json.period_end }}"
+         class="btn-secondary-app" id="exportCsvLink" title="Download CSV">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Export CSV</span>
+      </a>
+      <a href="{% url 'reports_export_pdf' %}?report={{ initial_report_json.report_type }}&start={{ initial_report_json.period_start }}&end={{ initial_report_json.period_end }}"
+         class="btn-primary-app" id="exportPdfLink" title="Download PDF">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="12" y1="18" x2="12" y2="12"/>
+          <polyline points="9 15 12 18 15 15"/>
+        </svg>
+        <span>Export PDF</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ===== REPORT CATEGORY PILLS + FILTER TOOLBAR ===== -->
+  <section class="table-card no-print" aria-label="Report filters and categories">
+    <div class="report-category-bar" id="reportCategoryBar" role="tablist" aria-label="Report categories">
+      {% for cat in categories %}
+      <button type="button"
+              class="report-category-pill {% if cat.code == initial_report_json.report_type %}active{% endif %}"
+              data-report-type="{{ cat.code }}"
+              role="tab"
+              aria-selected="{% if cat.code == initial_report_json.report_type %}true{% else %}false{% endif %}">
+        {{ cat.label }}
+      </button>
+      {% endfor %}
+    </div>
+
+    <div class="collection-toolbar report-filters-toolbar">
+      <div class="collection-filters report-filters-grid">
+        <div class="filter-group report-filter-field">
+          <label for="reportTypeSelect" class="report-filter-label">Report Category</label>
+          <select id="reportTypeSelect" class="filter-control">
+            {% for cat in categories %}
+            <option value="{{ cat.code }}" {% if cat.code == initial_report_json.report_type %}selected{% endif %}>{{ cat.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="filter-group report-filter-field" id="reportStartGroup">
+          <label for="reportStartDate" class="report-filter-label">Start Date</label>
+          <input type="date" id="reportStartDate" class="filter-control" value="{{ initial_report_json.period_start }}" />
+        </div>
+
+        <div class="filter-group report-filter-field">
+          <label for="reportEndDate" class="report-filter-label" id="reportEndDateLabel">End Date</label>
+          <input type="date" id="reportEndDate" class="filter-control" value="{{ initial_report_json.period_end }}" />
+        </div>
+
+        <div class="filter-group report-filter-field">
+          <label for="reportFarmerSelect" class="report-filter-label">Farmer</label>
+          <select id="reportFarmerSelect" class="filter-control">
+            <option value="">All Farmers</option>
+            {% for f in farmers %}
+            <option value="{{ f.db_id }}">{{ f.full_name }} ({{ f.farmer_code }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="report-filter-actions">
+          <button type="button" id="generateReportBtn" class="btn-primary-app btn-sm-app">Generate Report</button>
+        </div>
+      </div>
+
+      <div class="report-quick-presets">
+        <span class="toolbar-meta">Quick Range:</span>
+        <button type="button" class="period-tab-btn btn-xs-preset" data-range="today">Today</button>
+        <button type="button" class="period-tab-btn btn-xs-preset" data-range="week">Last 7 Days</button>
+        <button type="button" class="period-tab-btn btn-xs-preset" data-range="month">This Month</button>
+        <button type="button" class="period-tab-btn btn-xs-preset" data-range="prev_month">Last Month</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== ERROR / STATUS ALERT ===== -->
+  <div id="reportAlert" class="app-alert" role="status" aria-live="polite" hidden>
+    <span id="reportAlertText"></span>
+    <button type="button" class="app-alert-close" id="reportAlertClose" aria-label="Dismiss message">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- ===== ACTIVE REPORT HEADER BANNER ===== -->
+  <div class="report-active-banner" id="reportActiveBanner">
+    <div>
+      <h2 class="report-active-title" id="activeReportTitle">{{ initial_report_json.report_title }}</h2>
+      <p class="report-active-subtitle" id="activeReportSubtitle">
+        Period: {{ initial_report_json.period_start }} to {{ initial_report_json.period_end }} · All Farmers
+      </p>
+    </div>
+    <div id="reportMetaNotes" class="report-meta-notes"></div>
+  </div>
+
+  <!-- ===== SUMMARY CARDS ===== -->
+  <section class="cards-grid reports-cards-grid" id="reportSummaryCards" aria-label="Report summary metrics"></section>
+
+  <!-- ===== CHART & MORNING VS EVENING COMPARISON ===== -->
+  <section class="report-visual-grid" id="reportVisualSection" aria-label="Report chart and session comparison">
+    <div class="chart-card" id="reportChartCard">
+      <div class="chart-card-header">
+        <div>
+          <h3 class="chart-title" id="reportChartTitle">Collection Analytics</h3>
+          <span class="chart-subtitle" id="reportChartSubtitle"></span>
+        </div>
+      </div>
+      <div class="chart-container report-chart-box">
+        <canvas id="reportMainChart" aria-label="Report visualization chart" role="img"></canvas>
+      </div>
+    </div>
+
+    <div class="table-card" id="reportComparisonCard">
+      <div class="table-card-header">
+        <div>
+          <h3 class="table-title">Morning vs Evening Comparison</h3>
+          <span class="toolbar-meta">Volume, collections count &amp; payable NPR split</span>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table" id="reportComparisonTable">
+          <thead>
+            <tr>
+              <th scope="col">Session</th>
+              <th scope="col">Entries</th>
+              <th scope="col">Litres (L)</th>
+              <th scope="col">Share</th>
+              <th scope="col">Payable (NPR)</th>
+            </tr>
+          </thead>
+          <tbody id="reportComparisonBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== DETAILED REPORT TABLES ===== -->
+  <div id="reportSectionsContainer" class="report-sections-stack"></div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ initial_report_json|json_script:"initialReportJson" }}
+<script id="reportsDatesJson" type="application/json">{"today": "{{ today_date }}", "week_start": "{{ week_start }}", "month_start": "{{ month_start }}"}</script>
+<script src="{% static 'js/reports.js' %}?v=1" defer></script>
+{% endblock %}
+

@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.0] - 2026-11-29 (Date Validation & Reports & Analytics Module)
+
+### Added
+- **Timezone & Future-Date Validation:**
+  - Configured `TIME_ZONE = 'Asia/Kathmandu'` in `config/settings.py` and updated views to use `timezone.localdate()` / `timezone.localtime()`.
+  - Added server-side `_validate_not_future_date()` in `dashboard/views.py` rejecting tomorrow and future dates across `collection_add`, `collection_edit`, and `payment_add` while allowing today and all historical backdated entries.
+  - Added frontend `max="{{ today_date }}"` attributes and JS validation in `templates/dashboard/milk_collection.html`, `static/js/milk_collection.js`, `templates/dashboard/payments.html`, and `static/js/payments.js`.
+- **Reports & Analytics Module (`/reports/`):**
+  - Implemented `core/reports.py` using parameterized raw SQL (`%s`), `Decimal` + `ROUND_HALF_UP`, strict `cooperative_id` isolation, `milk_collections` snapshot preservation, and `payment_allocations` settlement math across all 9 categories: Daily Milk Collection, Weekly Collection, Monthly Collection, Custom Date Range, Farmer-wise Collection Statement, Farmer-wise Payment Statement, Payment Summary, Outstanding Dues, and Fat & SNF Quality Analysis, plus Morning vs Evening comparison.
+  - Added dependency-free Landscape A4 PDF generator (`core/pdf_export.py`), UTF-8 BOM CSV export (`/reports/export/csv/`), JSON API (`/reports/data/`), and responsive UI (`templates/dashboard/reports.html`, `static/js/reports.js`) with Chart.js visualizations and `@media print` layout (`static/css/app.css`).
+- **Automated Test Suite (`dashboard/tests.py`):**
+  - Added 9 Django/MySQL integration tests covering Task 1 date validation (including UTC/NPT boundary) and Task 2 reports, historical snapshots, payment ledger accuracy, tenant isolation, and CSV/PDF exports.
+
 ## [0.9.0] - 2026-11-28 (Farmer Payment Management Module)
 
 ### Added

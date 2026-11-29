@@ -549,6 +549,16 @@
   // -------------------------------------------------------------------------
   // OPEN ADD / EDIT / VIEW / DELETE FLOWS
   // -------------------------------------------------------------------------
+  if (dateInput && todayDate) dateInput.max = todayDate;
+
+  function validateCollectionDateValue(dateVal) {
+    if (!dateVal) return 'Collection date is required.';
+    if (todayDate && dateVal > todayDate) {
+      return 'Collection date cannot be in the future. Please select today (' + todayDate + ') or an earlier date.';
+    }
+    return '';
+  }
+
   function openAddModal() {
     clearFormErrors();
     if (collectionForm) collectionForm.reset();
@@ -556,7 +566,10 @@
     if (editIdRow) editIdRow.hidden = true;
     if (selectedFarmerIdEl) selectedFarmerIdEl.value = '';
     if (farmerComboboxEl) farmerComboboxEl.value = '';
-    if (dateInput) dateInput.value = todayDate;
+    if (dateInput) {
+      if (todayDate) dateInput.max = todayDate;
+      dateInput.value = todayDate;
+    }
     if (sessionMorningEl) sessionMorningEl.checked = true;
     if (formModalTitle) formModalTitle.textContent = 'Add Milk Collection';
     if (formModalSub) formModalSub.textContent = 'Select a farmer and record the collected milk quantity.';
@@ -580,7 +593,10 @@
         : record.farmer_name;
     }
 
-    if (dateInput) dateInput.value = record.collection_date;
+    if (dateInput) {
+      if (todayDate) dateInput.max = todayDate;
+      dateInput.value = record.collection_date;
+    }
     if (record.session === 'Evening' && sessionEveningEl) {
       sessionEveningEl.checked = true;
     } else if (sessionMorningEl) {
@@ -711,7 +727,15 @@
     });
   }
 
-  if (dateInput) dateInput.addEventListener('input', function () { setFieldError(dateInput, ''); });
+  if (dateInput) {
+    dateInput.addEventListener('input', function () {
+      var msg = validateCollectionDateValue(dateInput.value.trim());
+      setFieldError(dateInput, msg && dateInput.value.trim() ? msg : '');
+    });
+    dateInput.addEventListener('change', function () {
+      setFieldError(dateInput, validateCollectionDateValue(dateInput.value.trim()));
+    });
+  }
   if (quantityInput) quantityInput.addEventListener('input', function () { setFieldError(quantityInput, ''); });
 
   if (collectionForm) {
@@ -733,8 +757,9 @@
         setFieldError(farmerComboboxEl, '');
       }
 
-      if (!dateVal) {
-        setFieldError(dateInput, 'Collection date is required.');
+      var dateErrMsg = validateCollectionDateValue(dateVal);
+      if (dateErrMsg) {
+        setFieldError(dateInput, dateErrMsg);
         firstInvalid = firstInvalid || dateInput;
       } else {
         setFieldError(dateInput, '');
@@ -774,7 +799,8 @@
           .then(function (data) {
             if (saveBtn) saveBtn.disabled = false;
             if (!data.ok) {
-              setFieldError(quantityInput, data.error || 'Could not update collection.');
+              var errTarget = data.field === 'collection_date' ? dateInput : quantityInput;
+              setFieldError(errTarget, data.error || 'Could not update collection.');
               return;
             }
             if (existing) {
@@ -783,6 +809,8 @@
               existing.collection_date = dateVal;
               existing.session = sessVal;
               existing.quantity = roundedQty;
+              if (data.rate_per_litre !== undefined) existing.rate_per_litre = data.rate_per_litre;
+              if (data.total_amount !== undefined) existing.total_amount = data.total_amount;
             }
             closeAllModals();
             renderCollections();
@@ -802,7 +830,8 @@
           .then(function (data) {
             if (saveBtn) saveBtn.disabled = false;
             if (!data.ok) {
-              setFieldError(quantityInput, data.error || 'Could not save collection.');
+              var errTarget = data.field === 'collection_date' ? dateInput : quantityInput;
+              setFieldError(errTarget, data.error || 'Could not save collection.');
               return;
             }
             collections.unshift({
@@ -814,7 +843,9 @@
               farmer_name: farmerObj.full_name,
               collection_date: dateVal,
               session: sessVal,
-              quantity: roundedQty
+              quantity: roundedQty,
+              rate_per_litre: data.rate_per_litre !== undefined ? data.rate_per_litre : null,
+              total_amount: data.total_amount !== undefined ? data.total_amount : null
             });
             closeAllModals();
             renderCollections();

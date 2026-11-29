@@ -5,16 +5,21 @@ All business data is fetched / mutated via parameterised raw SQL in core.db.
 Django ORM is never used for business tables.
 """
 
+import csv
 import datetime
+import io
 import json
 from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from core import db as coredb
+from core import reports as corereports
+from core.pdf_export import generate_report_pdf
 from core.calculations import (
     calculate_rate_per_litre,
     calculate_snf,
@@ -52,6 +57,31 @@ def _json_default(obj):
     raise TypeError(f"Object of type {type(obj)} is not JSON serialisable")
 
 
+def _local_today():
+    """Return today's local date in the project's configured TIME_ZONE (Asia/Kathmandu)."""
+    return timezone.localdate()
+
+
+def _validate_not_future_date(date_str, field_label="Date"):
+    """
+    Parse an ISO YYYY-MM-DD date string and verify it is not in the future.
+    Historical backdated entries and today's date are always permitted.
+    """
+    raw = (date_str or "").strip()
+    if not raw:
+        raise ValueError(f"{field_label} is required.")
+    try:
+        parsed = datetime.date.fromisoformat(raw)
+    except ValueError as exc:
+        raise ValueError(f"Invalid {field_label.lower()} format (expected YYYY-MM-DD).") from exc
+    today = _local_today()
+    if parsed > today:
+        raise ValueError(
+            f"{field_label} cannot be in the future. Today is {today.isoformat()}."
+        )
+    return parsed
+
+
 def _serialize_rows(rows):
     """Convert Decimal and date/datetime fields in raw SQL dicts to JSON-safe primitives."""
     out = []
@@ -85,7 +115,8 @@ def dashboard_view(request):
     if not admin:
         return redirect("login")
 
-    today = datetime.date.today().isoformat()
+    today_dt = _local_today()
+    today = today_dt.isoformat()
     summary = coredb.today_summary(coop_id, today)
     farmers_count = coredb.count_farmers(coop_id)
     recent_collections = coredb.list_collections(coop_id, date_filter=today)[:10]
@@ -93,7 +124,7 @@ def dashboard_view(request):
     # Last 7 days chart data
     labels, morning_data, evening_data = [], [], []
     for i in range(6, -1, -1):
-        d = (datetime.date.today() - datetime.timedelta(days=i)).isoformat()
+        d = (today_dt - datetime.timedelta(days=i)).isoformat()
         s = coredb.today_summary(coop_id, d)
         labels.append(datetime.date.fromisoformat(d).strftime("%b %d"))
         morning_data.append(float(s["morning"]))
@@ -101,7 +132,6 @@ def dashboard_view(request):
 
     chart_data = {"labels": labels, "morning": morning_data, "evening": evening_data}
 
-    today_dt = datetime.date.today()
     month_start = today_dt.replace(day=1).isoformat()
     total_payments_npr = coredb.get_total_payments(coop_id, month_start, today)
     outstanding_dues_npr = coredb.get_total_outstanding(coop_id)
@@ -243,7 +273,7 @@ def milk_collection_view(request):
     if not admin:
         return redirect("login")
 
-    today_str    = datetime.date.today().isoformat()
+    today_str    = _local_today().isoformat()
     date_filter  = request.GET.get("date", "").strip() or None
     session_flt  = request.GET.get("session", "").strip() or None
     search       = request.GET.get("q", "").strip() or None
@@ -286,10 +316,19 @@ def collection_add(request):
         session         = request.POST["session"]
         quantity        = Decimal(request.POST["quantity"])
 
+        farmer = coredb.get_farmer(coop_id, farmer_id)
+        if not farmer:
+            return JsonResponse({"ok": False, "error": "Invalid farmer selected."}, status=400)
+
+        try:
+            col_dt = _validate_not_future_date(collection_date, "Collection date")
+        except ValueError as exc:
+            return JsonResponse({"ok": False, "error": str(exc), "field": "collection_date"}, status=400)
+
         if session not in ("Morning", "Evening"):
-            return JsonResponse({"ok": False, "error": "Invalid session."})
+            return JsonResponse({"ok": False, "error": "Invalid session."}, status=400)
         if quantity <= 0:
-            return JsonResponse({"ok": False, "error": "Quantity must be positive."})
+            return JsonResponse({"ok": False, "error": "Quantity must be positive."}, status=400)
 
         # Fetch latest quality test for this farmer (may be None)
         latest_test = coredb.get_latest_test_for_farmer(coop_id, farmer_id)
@@ -317,7 +356,7 @@ def collection_add(request):
         col_id, code = coredb.create_collection(
             cooperative_id=coop_id,
             farmer_id=farmer_id,
-            collection_date=collection_date,
+            collection_date=col_dt.isoformat(),
             session=session,
             quantity=quantity,
             quality_test_id=q_test_id,
@@ -332,9 +371,15 @@ def collection_add(request):
             total_amount=total_amt,
             admin_id=admin["id"],
         )
-        return JsonResponse({"ok": True, "collection_id": col_id, "collection_code": code})
+        return JsonResponse({
+            "ok": True,
+            "collection_id": col_id,
+            "collection_code": code,
+            "rate_per_litre": float(rate_pl) if rate_pl is not None else None,
+            "total_amount": float(total_amt) if total_amt is not None else None,
+        })
     except Exception as exc:
-        return JsonResponse({"ok": False, "error": str(exc)})
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
 
 
 @login_required(login_url="login")
@@ -352,7 +397,21 @@ def collection_edit(request, collection_id):
 
         existing = coredb.get_collection(coop_id, collection_id)
         if not existing:
-            return JsonResponse({"ok": False, "error": "Collection not found."})
+            return JsonResponse({"ok": False, "error": "Collection not found."}, status=404)
+
+        farmer = coredb.get_farmer(coop_id, farmer_id)
+        if not farmer:
+            return JsonResponse({"ok": False, "error": "Invalid farmer selected."}, status=400)
+
+        try:
+            col_dt = _validate_not_future_date(collection_date, "Collection date")
+        except ValueError as exc:
+            return JsonResponse({"ok": False, "error": str(exc), "field": "collection_date"}, status=400)
+
+        if session not in ("Morning", "Evening"):
+            return JsonResponse({"ok": False, "error": "Invalid session."}, status=400)
+        if quantity <= 0:
+            return JsonResponse({"ok": False, "error": "Quantity must be positive."}, status=400)
 
         new_total = (
             calculate_total_amount(existing["rate_per_litre"], quantity)
@@ -364,19 +423,19 @@ def collection_edit(request, collection_id):
                 return JsonResponse({
                     "ok": False,
                     "error": "Cannot change the farmer for a collection that already has allocated payments.",
-                })
+                }, status=400)
             if new_total is not None and new_total < Decimal(str(paid_amount)):
                 return JsonResponse({
                     "ok": False,
                     "error": f"Updated amount (NPR {new_total}) cannot be less than already paid amount (NPR {paid_amount}).",
-                })
+                }, status=400)
 
         # Re-use existing quality and rate snapshots (do not recalculate on edit)
         rows = coredb.update_collection(
             cooperative_id=coop_id,
             collection_id=collection_id,
             farmer_id=farmer_id,
-            collection_date=collection_date,
+            collection_date=col_dt.isoformat(),
             session=session,
             quantity=quantity,
             quality_test_id=existing["quality_test_id"],
@@ -390,9 +449,13 @@ def collection_edit(request, collection_id):
             rate_per_litre=existing["rate_per_litre"],
             total_amount=new_total,
         )
-        return JsonResponse({"ok": True if rows else False})
+        return JsonResponse({
+            "ok": True if rows else False,
+            "rate_per_litre": float(existing["rate_per_litre"]) if existing["rate_per_litre"] is not None else None,
+            "total_amount": float(new_total) if new_total is not None else None,
+        })
     except Exception as exc:
-        return JsonResponse({"ok": False, "error": str(exc)})
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
 
 
 @login_required(login_url="login")
@@ -450,8 +513,8 @@ def fat_snf_view(request):
         "total_tests": len(tests),
         "active_rate": rate,
         "rates_history": rates,
-        "today_date": datetime.date.today().isoformat(),
-        "now_datetime": datetime.datetime.now().strftime("%Y-%m-%dT%H:%M"),
+        "today_date": _local_today().isoformat(),
+        "now_datetime": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
         "farmers_json": farmers,
         "tests_json": tests,
     }
@@ -582,7 +645,7 @@ def payments_view(request):
     if not admin:
         return redirect("login")
 
-    today = datetime.date.today()
+    today = _local_today()
     # Default period: Monthly (1st of current month to today)
     default_start = today.replace(day=1).isoformat()
     default_end = today.isoformat()
@@ -701,11 +764,15 @@ def payment_add(request):
         if not farmer:
             return JsonResponse({"ok": False, "error": "Invalid farmer selected."}, status=400)
 
-        payment_dt = _parse_iso_date(payment_date_str)
+        try:
+            payment_dt = _validate_not_future_date(payment_date_str, "Payment date")
+        except ValueError as exc:
+            return JsonResponse({"ok": False, "error": str(exc), "field": "payment_date"}, status=400)
+
         start_dt = _parse_iso_date(period_start_str)
         end_dt = _parse_iso_date(period_end_str)
-        if not payment_dt or not start_dt or not end_dt or start_dt > end_dt:
-            return JsonResponse({"ok": False, "error": "Invalid payment or period dates."}, status=400)
+        if not start_dt or not end_dt or start_dt > end_dt:
+            return JsonResponse({"ok": False, "error": "Invalid payment period dates."}, status=400)
 
         if method not in VALID_PAYMENT_METHODS:
             return JsonResponse({"ok": False, "error": "Invalid payment method."}, status=400)
@@ -782,17 +849,170 @@ def payment_history_api(request):
     return JsonResponse({"ok": True, "history": rows})
 
 
+def _parse_report_params(request):
+    """Parse and validate report query params (report, start, end, farmer_id)."""
+    today = _local_today()
+    report_type = request.GET.get("report", "daily_collection").strip() or "daily_collection"
+    if report_type not in corereports.VALID_REPORT_TYPES:
+        raise ValueError("Invalid report category selected.")
+
+    # Default dates depend on category when omitted
+    if report_type == "daily_collection":
+        default_start = today.isoformat()
+        default_end = today.isoformat()
+    elif report_type == "weekly_collection":
+        default_start = (today - datetime.timedelta(days=6)).isoformat()
+        default_end = today.isoformat()
+    else:
+        default_start = today.replace(day=1).isoformat()
+        default_end = today.isoformat()
+
+    start_str = request.GET.get("start", "").strip() or default_start
+    end_str = request.GET.get("end", "").strip() or default_end
+
+    start_dt = _parse_iso_date(start_str)
+    end_dt = _parse_iso_date(end_str)
+    if not start_dt or not end_dt:
+        raise ValueError("Invalid date format (expected YYYY-MM-DD).")
+    if start_dt > end_dt:
+        raise ValueError("Start date cannot be after end date.")
+
+    farmer_raw = request.GET.get("farmer_id", "").strip()
+    farmer_id = None
+    if farmer_raw:
+        try:
+            farmer_id = int(farmer_raw)
+        except ValueError as exc:
+            raise ValueError("Invalid farmer ID.") from exc
+
+    return report_type, start_dt.isoformat(), end_dt.isoformat(), farmer_id
+
+
 @login_required(login_url="login")
 def reports_view(request):
     admin, coop_id = _require_admin(request)
     if not admin:
         return redirect("login")
-    return render(request, "dashboard/placeholder.html", {
-        "page_title": "Reports",
+
+    today = _local_today()
+    farmers = _serialize_rows(coredb.list_farmers(coop_id))
+    categories = [{"code": code, "label": label} for code, label in corereports.REPORT_CATEGORIES]
+
+    try:
+        report_type, start_str, end_str, farmer_id = _parse_report_params(request)
+    except ValueError:
+        report_type = "daily_collection"
+        start_str = today.isoformat()
+        end_str = today.isoformat()
+        farmer_id = None
+
+    initial_report = corereports.build_report(coop_id, report_type, start_str, end_str, farmer_id)
+
+    return render(request, "dashboard/reports.html", {
+        "page_title": "Reports & Analytics",
         "active_nav": "reports",
-        "module_name": "Reports",
-        "module_description": "Generate daily, monthly, and custom reports on milk collection, quality, and payments.",
-        "module_icon": "report",
         "admin": admin,
         "cooperative_name": admin["cooperative_name"],
+        "today_date": today.isoformat(),
+        "week_start": (today - datetime.timedelta(days=6)).isoformat(),
+        "month_start": today.replace(day=1).isoformat(),
+        "farmers": farmers,
+        "categories": categories,
+        "initial_report_json": initial_report,
     })
+
+
+@login_required(login_url="login")
+@require_http_methods(["GET"])
+def reports_data_api(request):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
+
+    try:
+        report_type, start_str, end_str, farmer_id = _parse_report_params(request)
+        report = corereports.build_report(coop_id, report_type, start_str, end_str, farmer_id)
+        return JsonResponse({"ok": True, "report": report})
+    except ValueError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+
+
+@login_required(login_url="login")
+@require_http_methods(["GET"])
+def reports_export_csv(request):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
+
+    try:
+        report_type, start_str, end_str, farmer_id = _parse_report_params(request)
+        report = corereports.build_report(coop_id, report_type, start_str, end_str, farmer_id)
+    except ValueError as exc:
+        return HttpResponse(str(exc), status=400, content_type="text/plain")
+
+    buf = io.StringIO()
+    buf.write("\ufeff")  # UTF-8 BOM for Excel compatibility
+    writer = csv.writer(buf)
+
+    writer.writerow(["DairyTrack Cooperative Report"])
+    writer.writerow(["Cooperative", admin["cooperative_name"]])
+    writer.writerow(["Report", report["report_title"]])
+    writer.writerow(["Period", f"{report['period_start']} to {report['period_end']}"])
+    if report.get("farmer"):
+        f = report["farmer"]
+        writer.writerow(["Farmer", f"{f['full_name']} ({f['farmer_code']})"])
+    writer.writerow(["Generated At", timezone.localtime().strftime("%Y-%m-%d %H:%M NPT")])
+    writer.writerow([])
+
+    # Summary KPIs
+    if report.get("summary_cards"):
+        writer.writerow(["SUMMARY"])
+        for c in report["summary_cards"]:
+            val = f"{c.get('currency', '')} {c['value']} {c.get('unit', '')}".strip()
+            writer.writerow([c["label"], val])
+        writer.writerow([])
+
+    # Morning vs Evening Comparison
+    if report.get("include_comparison") and report.get("comparison"):
+        comp = report["comparison"]
+        writer.writerow(["MORNING VS EVENING COMPARISON"])
+        writer.writerow(["Session", "Collections", "Total Litres (L)", "Volume Share (%)", "Total Payable (NPR)"])
+        writer.writerow(["Morning", comp["morning"]["count"], comp["morning"]["litres_str"], comp["morning"]["share_pct"], comp["morning"]["payable_str"]])
+        writer.writerow(["Evening", comp["evening"]["count"], comp["evening"]["litres_str"], comp["evening"]["share_pct"], comp["evening"]["payable_str"]])
+        writer.writerow(["Total", comp["total"]["count"], comp["total"]["litres_str"], comp["total"]["share_pct"], comp["total"]["payable_str"]])
+        writer.writerow([])
+
+    # Report Sections
+    for sec in report.get("sections") or []:
+        writer.writerow([sec["title"].upper()])
+        writer.writerow(sec["columns"])
+        for row in sec["rows"]:
+            writer.writerow(row)
+        if sec.get("totals_row"):
+            writer.writerow(sec["totals_row"])
+        writer.writerow([])
+
+    filename = f"dairytrack_{report_type}_{start_str}_to_{end_str}.csv"
+    resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return resp
+
+
+@login_required(login_url="login")
+@require_http_methods(["GET"])
+def reports_export_pdf(request):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
+
+    try:
+        report_type, start_str, end_str, farmer_id = _parse_report_params(request)
+        report = corereports.build_report(coop_id, report_type, start_str, end_str, farmer_id)
+    except ValueError as exc:
+        return HttpResponse(str(exc), status=400, content_type="text/plain")
+
+    pdf_bytes = generate_report_pdf(admin["cooperative_name"], report)
+    filename = f"dairytrack_{report_type}_{start_str}_to_{end_str}.pdf"
+    resp = HttpResponse(pdf_bytes, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return resp
