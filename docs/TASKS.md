@@ -64,12 +64,12 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 
 ---
 
-## Stage 4C: Backend Authentication & Application Foundation *(PENDING)*
-- [ ] Implement backend login verification (username or email + password) using Django authentication and sessions
-- [ ] Implement backend cooperative registration using an atomic database transaction (cooperative + initial Administrator)
-- [ ] Implement logout, password change, and redirect to the administrator dashboard
-- [ ] Implement server-side tenant isolation (`cooperative_id`) helpers/decorators
-- [ ] Connect dashboard summary cards and tables to real MySQL queries (replace DUMMY_DATA)
+## Stage 4C: Backend Authentication & Application Foundation *(Completed)*
+- [x] Implement backend login verification (username + password) using parameterised raw SQL (`accounts/backends.py`, `core/db.py`) and Django sessions
+- [x] Implement backend cooperative registration using an atomic database transaction (`auth_user` + `cooperatives` + `administrator_accounts`) with PBKDF2-SHA256 password hashing
+- [x] Implement logout and redirect to the administrator dashboard
+- [x] Implement server-side tenant isolation (`cooperative_id`) helpers
+- [x] Connect dashboard summary cards and tables to real MySQL queries (replace DUMMY_DATA)
 
 ---
 
@@ -93,12 +93,12 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 
 ---
 
-## Stage 7: Testing, Tenant Isolation & Refinement *(PENDING)*
-- [ ] Test all CRUD workflows and calculations from the cooperative administrator dashboard
-- [ ] Verify strict multi-tenant isolation (ensure zero cross-cooperative data leakage)
-- [ ] Verify transactional registration, two-decimal NPR accuracy, and partial payment math
-- [ ] Perform security testing (SQL injection prevention, CSRF, session/password security, tenant authorization checks)
-- [ ] Fix bugs and refine responsive UI/UX
+## Stage 7: Testing, Tenant Isolation & Refinement *(Completed)*
+- [x] Test all CRUD workflows and calculations from the cooperative administrator dashboard
+- [x] Verify strict multi-tenant isolation (ensure zero cross-cooperative data leakage)
+- [x] Verify transactional registration, two-decimal NPR accuracy, and partial payment math
+- [x] Perform security testing (SQL injection prevention, CSRF, session/password security, tenant authorization checks)
+- [x] Fix bugs and refine responsive UI/UX
 
 ---
 

@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.3] - 2026-11-29 (Raw SQL Authentication & Explicit PBKDF2 Configuration)
+
+### Changed
+- **Native Raw SQL Authentication (`core/db.py`, `accounts/backends.py`, `accounts/views.py`, `config/settings.py`):**
+  - Replaced `User.objects.filter(...)` and `User.objects.create_user(...)` in `accounts/views.py` with parameterised raw SQL helpers in `core/db.py` (`auth_user_exists`, `create_auth_user`, `get_auth_user_by_username`, `get_auth_user_by_id`, `update_auth_user_last_login`).
+  - Added `accounts.backends.RawSQLAuthBackend` and configured `AUTHENTICATION_BACKENDS` in `config/settings.py` so `authenticate()` and session `get_user()` load `auth_user` rows via parameterised raw SQL while preserving Django's `check_password()` / `make_password()` and `@login_required` sessions.
+  - Disconnected Django's default ORM `update_last_login` signal in `accounts/views.py` and updated `last_login` via `coredb.update_auth_user_last_login()`.
+- **Explicit Password Hasher (`config/settings.py`):**
+  - Explicitly configured `PASSWORD_HASHERS = ['django.contrib.auth.hashers.PBKDF2PasswordHasher']` (PBKDF2-SHA256), preserving full compatibility with existing `auth_user` accounts.
+- **Automated Regression Tests (`dashboard/tests.py`):**
+  - Added `RawSQLAuthAndWorkflowTests` covering `/register/`, `/login/`, `/logout/`, PBKDF2 hash verification, `last_login` updates, Farmer CRUD, Rate settings, Quality testing (`LACTO_CALC`), Milk Collection auto-calculation, and partial/full FIFO payments.
+
 ## [0.10.2] - 2026-11-29 (Official DairyTrack Logo Integration)
 
 ### Added

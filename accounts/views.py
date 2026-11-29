@@ -1,20 +1,22 @@
 """
 DairyTrack – Authentication views.
 
-Uses Django built-in auth (auth_user) for password hashing and sessions.
-Business rows (cooperatives, administrator_accounts) use parameterised raw SQL
-via core.db — never Django ORM.
+Uses parameterised raw SQL via core.db for all user and business queries,
+Django's PBKDF2 password hashing utilities (make_password / check_password),
+and Django session middleware. Zero Django ORM queries are executed.
 """
 
-import json
 from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.models import User
+from django.contrib.auth.hashers import make_password
+from django.contrib.auth.models import update_last_login
+from django.contrib.auth.signals import user_logged_in
 from django.db import transaction
-from django.http import JsonResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_http_methods
 
 from core import db as coredb
+
+# Replace Django's default ORM-based last_login signal with raw SQL in login_view
+user_logged_in.disconnect(update_last_login)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -45,6 +47,7 @@ def login_view(request):
             })
 
         login(request, user)
+        coredb.update_auth_user_last_login(user.id)
         if not remember:
             request.session.set_expiry(0)   # expires on browser close
         return redirect("dashboard")
@@ -91,7 +94,7 @@ def register_view(request):
             errors["full_name"] = "Full name is required."
         if not username:
             errors["username"] = "Username is required."
-        elif User.objects.filter(username=username).exists():
+        elif coredb.auth_user_exists(username):
             errors["username"] = "This username is already taken."
         if len(password) < 8:
             errors["password"] = "Password must be at least 8 characters."
@@ -106,16 +109,13 @@ def register_view(request):
 
         try:
             with transaction.atomic():
-                # 1. Create Django auth user (handles password hashing)
-                auth_user = User.objects.create_user(
-                    username=username,
-                    password=password,
-                    first_name=full_name,
-                )
+                # 1. Create auth_user row via parameterised raw SQL + PBKDF2 hash
+                password_hash = make_password(password)
+                auth_user_id = coredb.create_auth_user(username, password_hash, full_name)
                 # 2. Create cooperative row (raw SQL)
                 coop_id = coredb.create_cooperative(org_name, contact, address)
                 # 3. Create administrator_accounts row (raw SQL)
-                coredb.create_admin_account(coop_id, auth_user.id, full_name)
+                coredb.create_admin_account(coop_id, auth_user_id, full_name)
 
         except Exception as exc:
             return render(request, "accounts/register.html", {

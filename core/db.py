@@ -9,6 +9,7 @@ Rules:
 """
 
 from django.db import connection, transaction
+from django.utils import timezone
 from core.calculations import allocate_payment_fifo
 
 
@@ -27,6 +28,72 @@ def _fetchone_dict(cursor):
     columns = [col[0] for col in cursor.description]
     row = cursor.fetchone()
     return dict(zip(columns, row)) if row else None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Authentication Users (auth_user — Raw Parameterised SQL)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def auth_user_exists(username):
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM auth_user WHERE username = %s LIMIT 1",
+            [username],
+        )
+        return cur.fetchone() is not None
+
+
+def create_auth_user(username, password_hash, first_name):
+    now = timezone.now()
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO auth_user
+                (password, last_login, is_superuser, username, first_name,
+                 last_name, email, is_staff, is_active, date_joined)
+            VALUES (%s, NULL, 0, %s, %s, '', '', 0, 1, %s)
+            """,
+            [password_hash, username, first_name, now],
+        )
+        return cur.lastrowid
+
+
+def get_auth_user_by_username(username):
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, password, last_login, is_superuser, username,
+                   first_name, last_name, email, is_staff, is_active, date_joined
+            FROM auth_user
+            WHERE username = %s
+            LIMIT 1
+            """,
+            [username],
+        )
+        return _fetchone_dict(cur)
+
+
+def get_auth_user_by_id(user_id):
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, password, last_login, is_superuser, username,
+                   first_name, last_name, email, is_staff, is_active, date_joined
+            FROM auth_user
+            WHERE id = %s
+            LIMIT 1
+            """,
+            [user_id],
+        )
+        return _fetchone_dict(cur)
+
+
+def update_auth_user_last_login(user_id):
+    with connection.cursor() as cur:
+        cur.execute(
+            "UPDATE auth_user SET last_login = %s WHERE id = %s",
+            [timezone.now(), user_id],
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────

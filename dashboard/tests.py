@@ -634,3 +634,175 @@ class ProfileAndBrandingTests(DairyTrackTestCase):
         self.assertIn("Kavre, Nepal", prof_html)
 
 
+class RawSQLAuthAndWorkflowTests(DairyTrackTestCase):
+    """End-to-end regression tests for Raw SQL Auth, PBKDF2, and core workflows."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = Client(HTTP_HOST="127.0.0.1")
+
+    def test_register_login_logout_and_pbkdf2_raw_sql(self):
+        # 1. Register new cooperative + admin
+        resp = self.client.post("/register/", {
+            "org_name": "RawSQL Test Coop",
+            "contact_number": "9811111111",
+            "address": "Lalitpur, Nepal",
+            "full_name": "Sita Gurung",
+            "username": "sita_admin",
+            "password": "StrongPass123!",
+            "confirm_password": "StrongPass123!",
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Registration successful!", resp.content.decode("utf-8"))
+
+        # 2. Verify PBKDF2-SHA256 hash in auth_user via raw SQL
+        row = coredb.get_auth_user_by_username("sita_admin")
+        self.assertIsNotNone(row)
+        self.assertTrue(row["password"].startswith("pbkdf2_sha256$"))
+        self.assertNotEqual(row["password"], "StrongPass123!")
+        self.assertIsNone(row["last_login"])
+
+        # 3. Duplicate username rejected
+        dup_resp = self.client.post("/register/", {
+            "org_name": "Another Coop",
+            "contact_number": "9822222222",
+            "address": "Pokhara",
+            "full_name": "Ram",
+            "username": "sita_admin",
+            "password": "StrongPass123!",
+            "confirm_password": "StrongPass123!",
+        })
+        self.assertIn("already taken", dup_resp.content.decode("utf-8"))
+
+        # 4. Invalid password rejected
+        bad_login = self.client.post("/login/", {
+            "username": "sita_admin",
+            "password": "WrongPassword",
+        })
+        self.assertEqual(bad_login.status_code, 200)
+        self.assertIn("Invalid username or password", bad_login.content.decode("utf-8"))
+
+        # 5. Valid login succeeds, sets session, updates last_login
+        good_login = self.client.post("/login/", {
+            "username": "sita_admin",
+            "password": "StrongPass123!",
+        })
+        self.assertEqual(good_login.status_code, 302)
+        self.assertEqual(good_login["Location"], "/dashboard/")
+
+        updated_row = coredb.get_auth_user_by_username("sita_admin")
+        self.assertIsNotNone(updated_row["last_login"])
+
+        # 6. Authenticated session accesses dashboard
+        dash_resp = self.client.get("/dashboard/")
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertIn("RawSQL Test Coop", dash_resp.content.decode("utf-8"))
+
+        # 7. Logout clears session
+        logout_resp = self.client.get("/logout/")
+        self.assertEqual(logout_resp.status_code, 302)
+        anon_dash = self.client.get("/dashboard/")
+        self.assertEqual(anon_dash.status_code, 302)
+        self.assertIn("/login/", anon_dash["Location"])
+
+    def test_farmer_crud_quality_rate_collection_and_payments(self):
+        self._create_coop_admin("wf_admin", "Workflow Coop")
+        login_resp = self.client.post("/login/", {
+            "username": "wf_admin",
+            "password": "Password123!",
+        })
+        self.assertEqual(login_resp.status_code, 302)
+
+        # 1. Farmer CRUD
+        add_f = self.client.post("/farmers/add/", {
+            "full_name": "Hari Maya",
+            "phone": "9801234567",
+            "address": "Banepa",
+        }).json()
+        self.assertTrue(add_f["ok"])
+        f_id = add_f["farmer_id"]
+
+        det_f = self.client.get(f"/farmers/{f_id}/detail/").json()
+        self.assertTrue(det_f["ok"])
+        self.assertEqual(det_f["farmer"]["full_name"], "Hari Maya")
+
+        edit_f = self.client.post(f"/farmers/{f_id}/edit/", {
+            "full_name": "Hari Maya Tamang",
+            "phone": "9801234568",
+            "address": "Dhulikhel",
+        }).json()
+        self.assertTrue(edit_f["ok"])
+
+        # 2. Set active rate (Fat=10.00, SNF=5.00)
+        rate_resp = self.client.post("/rates/set/", {
+            "fat_unit_rate": "10.00",
+            "snf_unit_rate": "5.00",
+            "effective_from": "2026-11-01",
+        }).json()
+        self.assertTrue(rate_resp["ok"])
+
+        # 3. Record quality test (LACTO_CALC: Fat=4.0, CLR=28.0 -> SNF = 28/4 + 0.21*4 + 0.36 = 7 + 0.84 + 0.36 = 8.20)
+        qt_resp = self.client.post("/fat-snf-test/add/", {
+            "farmer_id": str(f_id),
+            "tested_at": "2026-11-28T07:00",
+            "entry_method": "LACTO_CALC",
+            "fat": "4.0",
+            "clr": "28.0",
+        }).json()
+        self.assertTrue(qt_resp["ok"])
+        self.assertEqual(qt_resp["snf"], 8.20)
+
+        # 4. Record milk collection (10L -> rate = 4*10 + 8.20*5 = 40 + 41 = 81.00, total = 810.00)
+        today_str = timezone.localdate().isoformat()
+        col_resp = self.client.post("/milk-collection/add/", {
+            "farmer_id": str(f_id),
+            "collection_date": today_str,
+            "session": "Morning",
+            "quantity": "10.00",
+        }).json()
+        self.assertTrue(col_resp["ok"])
+        self.assertEqual(col_resp["rate_per_litre"], 81.00)
+        self.assertEqual(col_resp["total_amount"], 810.00)
+
+        # 5. Partial payment (500.00) + remaining (310.00) + overpayment rejection
+        p1 = self.client.post("/payments-dues/add/", {
+            "farmer_id": str(f_id),
+            "payment_date": today_str,
+            "period_start": today_str,
+            "period_end": today_str,
+            "total_amount": "500.00",
+            "payment_method": "Cash",
+        }).json()
+        self.assertTrue(p1["ok"])
+
+        over = self.client.post("/payments-dues/add/", {
+            "farmer_id": str(f_id),
+            "payment_date": today_str,
+            "period_start": today_str,
+            "period_end": today_str,
+            "total_amount": "400.00",
+            "payment_method": "Cash",
+        }).json()
+        self.assertFalse(over["ok"])
+
+        p2 = self.client.post("/payments-dues/add/", {
+            "farmer_id": str(f_id),
+            "payment_date": today_str,
+            "period_start": today_str,
+            "period_end": today_str,
+            "total_amount": "310.00",
+            "payment_method": "Bank Transfer",
+        }).json()
+        self.assertTrue(p2["ok"])
+
+        # 6. Delete farmer with collections is blocked by FK, so test delete on a fresh farmer
+        add_f2 = self.client.post("/farmers/add/", {
+            "full_name": "Temp Farmer",
+            "phone": "9800000001",
+            "address": "Test",
+        }).json()
+        del_f2 = self.client.post(f"/farmers/{add_f2['farmer_id']}/delete/").json()
+        self.assertTrue(del_f2["ok"])
+
+
+
