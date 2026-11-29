@@ -9,9 +9,11 @@ import csv
 import datetime
 import io
 import json
+import threading
 from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -417,7 +419,7 @@ def collection_edit(request, collection_id):
             calculate_total_amount(existing["rate_per_litre"], quantity)
             if existing["rate_per_litre"] else None
         )
-        paid_amount = coredb.get_collection_paid_amount(collection_id)
+        paid_amount = coredb.get_collection_paid_amount(collection_id, cooperative_id=coop_id)
         if paid_amount and Decimal(str(paid_amount)) > Decimal("0.00"):
             if int(existing["farmer_id"]) != farmer_id:
                 return JsonResponse({
@@ -465,7 +467,7 @@ def collection_delete(request, collection_id):
     if not admin:
         return JsonResponse({"ok": False, "error": "Not authenticated"}, status=401)
     try:
-        paid_amount = coredb.get_collection_paid_amount(collection_id)
+        paid_amount = coredb.get_collection_paid_amount(collection_id, cooperative_id=coop_id)
         if paid_amount and Decimal(str(paid_amount)) > Decimal("0.00"):
             return JsonResponse({
                 "ok": False,
@@ -530,6 +532,9 @@ def test_add(request):
 
     try:
         farmer_id    = int(request.POST["farmer_id"])
+        farmer       = coredb.get_farmer(coop_id, farmer_id)
+        if not farmer:
+            return JsonResponse({"ok": False, "error": "Invalid farmer selected."}, status=400)
         tested_at    = request.POST["tested_at"]          # e.g. "2026-11-28T14:30"
         entry_method = request.POST["entry_method"]       # DIRECT_SNF or LACTO_CALC
         fat          = Decimal(request.POST["fat"])
@@ -631,6 +636,8 @@ def rate_set(request):
 # ─────────────────────────────────────────────────────────────────────────────
 
 VALID_PAYMENT_METHODS = ("Cash", "Bank Transfer", "Cheque", "Mobile Payment")
+_IDEMPOTENCY_LOCK = threading.Lock()
+_INFLIGHT_PAYMENT_KEYS = set()
 
 
 def _parse_iso_date(val):
@@ -781,18 +788,56 @@ def payment_add(request):
         if amount <= Decimal("0.00"):
             return JsonResponse({"ok": False, "error": "Payment amount must be greater than zero."}, status=400)
 
-        payment_id, allocations = coredb.record_farmer_payment(
-            cooperative_id=coop_id,
-            farmer_id=farmer_id,
-            payment_date=payment_dt.isoformat(),
-            period_start=start_dt.isoformat(),
-            period_end=end_dt.isoformat(),
-            total_amount=amount,
-            payment_method=method,
-            reference_number=reference,
-            notes=notes,
-            admin_id=admin["id"],
-        )
+        idempotency_key = request.POST.get("idempotency_key", "").strip()[:64]
+        cache_key = f"pay_idem:{coop_id}:{idempotency_key}" if idempotency_key else None
+        session_map = request.session.get("payment_idempotency", {})
+
+        if idempotency_key:
+            existing_pid = session_map.get(idempotency_key) or cache.get(cache_key)
+            if existing_pid:
+                existing_pay = coredb.get_payment(coop_id, existing_pid)
+                if existing_pay:
+                    existing_allocs = coredb.get_payment_allocations(coop_id, existing_pid)
+                    return JsonResponse({
+                        "ok": True,
+                        "deduplicated": True,
+                        "payment": _serialize_rows([existing_pay])[0],
+                        "allocations_count": len(existing_allocs),
+                    })
+            with _IDEMPOTENCY_LOCK:
+                if cache_key in _INFLIGHT_PAYMENT_KEYS:
+                    return JsonResponse({
+                        "ok": False,
+                        "error": "This payment request is already being processed. Please wait.",
+                    }, status=409)
+                _INFLIGHT_PAYMENT_KEYS.add(cache_key)
+
+        try:
+            payment_id, allocations = coredb.record_farmer_payment(
+                cooperative_id=coop_id,
+                farmer_id=farmer_id,
+                payment_date=payment_dt.isoformat(),
+                period_start=start_dt.isoformat(),
+                period_end=end_dt.isoformat(),
+                total_amount=amount,
+                payment_method=method,
+                reference_number=reference,
+                notes=notes,
+                admin_id=admin["id"],
+            )
+        finally:
+            if idempotency_key:
+                with _IDEMPOTENCY_LOCK:
+                    _INFLIGHT_PAYMENT_KEYS.discard(cache_key)
+
+        if idempotency_key:
+            cache.set(cache_key, payment_id, timeout=600)
+            session_map[idempotency_key] = payment_id
+            # Bound session storage to the most recent 20 payment keys
+            if len(session_map) > 20:
+                oldest_key = next(iter(session_map))
+                session_map.pop(oldest_key, None)
+            request.session["payment_idempotency"] = session_map
 
         payment_row = _serialize_rows([coredb.get_payment(coop_id, payment_id)])[0]
         return JsonResponse({
@@ -802,6 +847,8 @@ def payment_add(request):
         })
     except ValueError as exc:
         return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    except RuntimeError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=409)
     except Exception as exc:
         return JsonResponse({"ok": False, "error": f"Could not record payment: {exc}"}, status=500)
 

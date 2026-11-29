@@ -8,10 +8,17 @@
 - **Django Framework Tables:** Django's built-in authentication/session tables (`auth_user`, `django_session`, etc.) may use Django's standard mechanisms where appropriate.
 - **Tenant Isolation Model:** Shared database, shared schema with **`cooperative_id` foreign keys** on every business table. Every business query must filter by the authenticated user's `cooperative_id` on the server side.
 
-### Current Configuration Status
+### Current Configuration & Initialization Order
 - `mysqlclient 2.3.2` is installed in `venv`.
-- `config/settings.py` retains the default Django `sqlite3` placeholder from initialization.
-- **No MySQL tables or Django migrations have been created yet.** Schema implementation is scheduled for Stage 3 after Stage 2 design sign-off.
+- `config/settings.py` reads `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_SSL_MODE`, `DB_SSL_CA`, `DB_CONN_MAX_AGE`, and `DB_CONN_HEALTH_CHECKS` from environment variables (`.env` locally) with local MySQL defaults (`127.0.0.1:3306`).
+- **Fresh Database Initialization Order (Idempotent, Non-Destructive):**
+  1. Ensure the target database (`DB_NAME`, default `dairytrack_db`) exists with `utf8mb4` / `utf8mb4_unicode_ci`.
+  2. Run `python manage.py migrate` to create Django's framework tables (`auth_user`, `django_session`, `django_migrations`, etc.).
+  3. Run `python sql/create_tables.py` (which uses the same environment variables and optional TLS settings) to create the 8 business tables via `CREATE TABLE IF NOT EXISTS`.
+
+### Database-Engine Differences (MySQL 8.4+ vs TiDB Cloud Starter)
+- **`CHECK` Constraints (`chk_alloc_positive`):** MySQL 8.0.16+ enforces `CHECK (allocated_amount > 0)` on `payment_allocations`. TiDB parses `CHECK` constraints cleanly but disables enforcement by default (`tidb_enable_check_constraint = OFF`). Positive amounts (`> 0.00`) are therefore strictly enforced in application logic (`allocate_payment_fifo()`, `record_farmer_payment()`, and `payment_add()`).
+- **`AUTO_INCREMENT` & Gap Locks:** Distributed SQL engines such as TiDB allocate `AUTO_INCREMENT` values in per-node batches (unique and monotonic per session, not guaranteed contiguous `+1` globally) and do not support InnoDB gap locks. Code generation (`create_farmer`, `create_collection`) and payment allocation (`record_farmer_payment`) therefore serialize on existing parent rows (`cooperatives` / `farmers` `FOR UPDATE`) and wrap the entire transaction in bounded retries on transient lock/deadlock/write-conflict errors.
 
 ---
 

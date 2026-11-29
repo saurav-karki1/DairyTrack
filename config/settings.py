@@ -43,15 +43,22 @@ _load_env_file(BASE_DIR / '.env')
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-d00yb3*#ph2bb9xfwo^mbq8rag76h=_78$pny%sa-o%x4ikk2)'
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-d00yb3*#ph2bb9xfwo^mbq8rag76h=_78$pny%sa-o%x4ikk2)',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
 ALLOWED_HOSTS = (
     [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()]
-    or (["*"] if DEBUG else ["localhost", "127.0.0.1"])
+    or (["*"] if DEBUG else ["localhost", "127.0.0.1", ".vercel.app"])
 )
+
+CSRF_TRUSTED_ORIGINS = [
+    o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
+]
 
 
 # Application definition
@@ -98,6 +105,16 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+_db_options = {
+    'charset': 'utf8mb4',
+}
+_db_ssl_mode = os.environ.get('DB_SSL_MODE', '').strip()
+_db_ssl_ca = os.environ.get('DB_SSL_CA', '').strip()
+if _db_ssl_mode:
+    _db_options['ssl_mode'] = _db_ssl_mode
+if _db_ssl_ca:
+    _db_options['ssl'] = {'ca': _db_ssl_ca}
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
@@ -106,9 +123,9 @@ DATABASES = {
         'PASSWORD': os.environ.get('DB_PASSWORD', ''),
         'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
         'PORT': os.environ.get('DB_PORT', '3306'),
-        'OPTIONS': {
-            'charset': 'utf8mb4',
-        },
+        'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', '0')),
+        'CONN_HEALTH_CHECKS': os.environ.get('DB_CONN_HEALTH_CHECKS', 'False').lower() in ('1', 'true', 'yes'),
+        'OPTIONS': _db_options,
     }
 }
 
@@ -157,6 +174,7 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # Email

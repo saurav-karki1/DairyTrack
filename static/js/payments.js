@@ -15,6 +15,14 @@
   var historyRows = [];
   var todayStr = '';
   var currentModalOutstanding = 0;
+  var currentIdempotencyKey = '';
+
+  function newIdempotencyKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return 'pay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+  }
 
   function parseJsonScript(id, fallback) {
     var el = document.getElementById(id);
@@ -450,6 +458,7 @@
 
   function openRecordPaymentModal(preselectFarmerId) {
     if (paymentForm) paymentForm.reset();
+    currentIdempotencyKey = newIdempotencyKey();
     setError('payFarmerError', '');
     setError('payDateError', '');
     setError('payAmountError', '');
@@ -549,6 +558,9 @@
       body.append('payment_method', method);
       body.append('reference_number', refNo);
       body.append('notes', notes);
+      if (currentIdempotencyKey) {
+        body.append('idempotency_key', currentIdempotencyKey);
+      }
 
       if (savePaymentBtn) savePaymentBtn.disabled = true;
       fetch('/payments-dues/add/', {
@@ -566,6 +578,7 @@
           if (data.payment) {
             historyRows.unshift(data.payment);
           }
+          currentIdempotencyKey = '';
           closeAllModals();
           renderHistory();
           var curStart = periodStartInput ? periodStartInput.value : pStart;

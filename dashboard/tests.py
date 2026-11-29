@@ -8,13 +8,14 @@ Tests cover:
 
 import datetime
 import json
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import connection
-from django.test import Client, TestCase
+from django.db import OperationalError, connection, connections
+from django.test import Client, TestCase, TransactionTestCase
 from django.utils import timezone
 
 from core import db as coredb
@@ -803,6 +804,239 @@ class RawSQLAuthAndWorkflowTests(DairyTrackTestCase):
         }).json()
         del_f2 = self.client.post(f"/farmers/{add_f2['farmer_id']}/delete/").json()
         self.assertTrue(del_f2["ok"])
+
+
+class ConcurrencyAndHardeningTests(TransactionTestCase):
+    """
+    Real multi-threaded concurrency and constraint-hardening tests against local MySQL.
+    Uses TransactionTestCase so worker threads observe committed rows and acquire
+    real InnoDB row locks without touching production data.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with connection.cursor() as cur:
+            for ddl in _SCHEMA_DDL:
+                cur.execute(ddl)
+
+    def setUp(self):
+        super().setUp()
+        # Clean business tables in FK-safe reverse order before each test
+        with connection.cursor() as cur:
+            for tbl in (
+                "payment_allocations",
+                "farmer_payments",
+                "milk_collections",
+                "milk_quality_tests",
+                "milk_rates",
+                "farmers",
+                "administrator_accounts",
+                "cooperatives",
+            ):
+                cur.execute(f"DELETE FROM {tbl}")
+            cur.execute("DELETE FROM auth_user")
+
+        from django.contrib.auth.hashers import make_password
+        uid = coredb.create_auth_user("conc_admin", make_password("Password123!"), "Conc Admin")
+        self.coop_id = coredb.create_cooperative("Concurrency Dairy", "9800000000", "Kavre")
+        self.admin_id = coredb.create_admin_account(self.coop_id, uid, "Conc Admin")
+
+        uid2 = coredb.create_auth_user("conc_other", make_password("Password123!"), "Other Admin")
+        self.other_coop_id = coredb.create_cooperative("Other Dairy", "9800000001", "Lalitpur")
+        self.other_admin_id = coredb.create_admin_account(self.other_coop_id, uid2, "Other Admin")
+
+    def tearDown(self):
+        connections.close_all()
+        super().tearDown()
+
+    def test_farmer_code_after_deletion_and_concurrent_creation(self):
+        # Create F-001, F-002, F-003 then delete F-002
+        _, c1 = coredb.create_farmer(self.coop_id, "Farmer 1", "9801", "Addr 1", self.admin_id)
+        f2_id, c2 = coredb.create_farmer(self.coop_id, "Farmer 2", "9802", "Addr 2", self.admin_id)
+        _, c3 = coredb.create_farmer(self.coop_id, "Farmer 3", "9803", "Addr 3", self.admin_id)
+        self.assertEqual([c1, c2, c3], ["F-001", "F-002", "F-003"])
+
+        coredb.delete_farmer(self.coop_id, f2_id)
+        _, c4 = coredb.create_farmer(self.coop_id, "Farmer 4", "9804", "Addr 4", self.admin_id)
+        self.assertEqual(c4, "F-004")
+
+        # 8 simultaneous farmer creations
+        def _worker(idx):
+            try:
+                return coredb.create_farmer(
+                    self.coop_id, f"Concurrent {idx}", f"981{idx:04d}", "Addr", self.admin_id
+                )
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(_worker, range(8)))
+
+        codes = [code for _, code in results]
+        self.assertEqual(len(codes), 8)
+        self.assertEqual(len(set(codes)), 8)
+        db_farmers = coredb.list_farmers(self.coop_id)
+        self.assertEqual(len(db_farmers), 11)  # 3 remaining + 8 new
+
+    def test_collection_code_after_deletion_and_concurrent_creation(self):
+        farmers = [
+            coredb.create_farmer(self.coop_id, f"CFarmer {i}", f"982{i:04d}", "Addr", self.admin_id)[0]
+            for i in range(9)
+        ]
+        today_str = timezone.localdate().isoformat()
+        _, mc1 = coredb.create_collection(
+            self.coop_id, farmers[0], today_str, "Morning", Decimal("5.00"),
+            None, "MANUAL", None, None, None, None, None, None, Decimal("50.00"), Decimal("250.00"), self.admin_id
+        )
+        mc2_id, mc2 = coredb.create_collection(
+            self.coop_id, farmers[1], today_str, "Morning", Decimal("5.00"),
+            None, "MANUAL", None, None, None, None, None, None, Decimal("50.00"), Decimal("250.00"), self.admin_id
+        )
+        _, mc3 = coredb.create_collection(
+            self.coop_id, farmers[2], today_str, "Morning", Decimal("5.00"),
+            None, "MANUAL", None, None, None, None, None, None, Decimal("50.00"), Decimal("250.00"), self.admin_id
+        )
+        self.assertEqual([mc1, mc2, mc3], ["MC-0001", "MC-0002", "MC-0003"])
+
+        coredb.delete_collection(self.coop_id, mc2_id)
+
+        def _col_worker(fid):
+            try:
+                return coredb.create_collection(
+                    self.coop_id, fid, today_str, "Morning", Decimal("4.00"),
+                    None, "MANUAL", None, None, None, None, None, None, Decimal("50.00"), Decimal("200.00"), self.admin_id
+                )
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(_col_worker, farmers[3:]))
+
+        codes = [code for _, code in results]
+        self.assertEqual(len(codes), 6)
+        self.assertEqual(len(set(codes)), 6)
+        self.assertNotIn("MC-0003", codes)
+
+    def test_concurrent_payment_allocation_prevents_overpayment(self):
+        fid, _ = coredb.create_farmer(self.coop_id, "Pay Farmer", "9809999999", "Kavre", self.admin_id)
+        today = timezone.localdate()
+        d1 = (today - datetime.timedelta(days=1)).isoformat()
+        d2 = today.isoformat()
+
+        # Two collections totaling NPR 1000.00 (500.00 + 500.00)
+        c1_id, _ = coredb.create_collection(
+            self.coop_id, fid, d1, "Morning", Decimal("10.00"),
+            None, "MANUAL", None, None, None, None, None, None, Decimal("50.00"), Decimal("500.00"), self.admin_id
+        )
+        c2_id, _ = coredb.create_collection(
+            self.coop_id, fid, d2, "Morning", Decimal("10.00"),
+            None, "MANUAL", None, None, None, None, None, None, Decimal("50.00"), Decimal("500.00"), self.admin_id
+        )
+
+        # 4 simultaneous attempts to pay NPR 600.00 each (only 1 can succeed!)
+        def _pay_worker(_):
+            try:
+                pid, allocs = coredb.record_farmer_payment(
+                    cooperative_id=self.coop_id,
+                    farmer_id=fid,
+                    payment_date=d2,
+                    period_start=d1,
+                    period_end=d2,
+                    total_amount=Decimal("600.00"),
+                    payment_method="Cash",
+                    reference_number="",
+                    notes="concurrent",
+                    admin_id=self.admin_id,
+                )
+                return ("OK", pid, allocs)
+            except ValueError as exc:
+                return ("REJECTED", str(exc))
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            outcomes = list(pool.map(_pay_worker, range(4)))
+
+        successes = [o for o in outcomes if o[0] == "OK"]
+        rejections = [o for o in outcomes if o[0] == "REJECTED"]
+        self.assertEqual(len(successes), 1)
+        self.assertEqual(len(rejections), 3)
+
+        # Verify actual MySQL totals and FIFO ordering (500 on c1, 100 on c2)
+        self.assertEqual(coredb.get_collection_paid_amount(c1_id, self.coop_id), Decimal("500.00"))
+        self.assertEqual(coredb.get_collection_paid_amount(c2_id, self.coop_id), Decimal("100.00"))
+        self.assertEqual(coredb.get_total_outstanding(self.coop_id), Decimal("400.00"))
+
+    def test_payment_retry_on_transient_deadlock_and_idempotency(self):
+        fid, _ = coredb.create_farmer(self.coop_id, "Retry Farmer", "9808888888", "Kavre", self.admin_id)
+        today_str = timezone.localdate().isoformat()
+        coredb.create_collection(
+            self.coop_id, fid, today_str, "Morning", Decimal("10.00"),
+            None, "MANUAL", None, None, None, None, None, None, Decimal("100.00"), Decimal("1000.00"), self.admin_id
+        )
+
+        # Verify full-transaction retry on simulated MySQL 1213 deadlock
+        orig_alloc = coredb.allocate_payment_fifo
+        calls = {"n": 0}
+
+        def _flaky_alloc(amount, unpaid):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise OperationalError(1213, "Deadlock found when trying to get lock; try restarting transaction")
+            return orig_alloc(amount, unpaid)
+
+        with patch.object(coredb, "allocate_payment_fifo", side_effect=_flaky_alloc):
+            pid, _ = coredb.record_farmer_payment(
+                self.coop_id, fid, today_str, today_str, today_str,
+                Decimal("200.00"), "Cash", "", "", self.admin_id
+            )
+        self.assertIsNotNone(pid)
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(coredb.get_total_outstanding(self.coop_id), Decimal("800.00"))
+
+        # Verify positive allocation guard & idempotency via HTTP endpoint
+        with self.assertRaises(ValueError):
+            coredb.record_farmer_payment(
+                self.coop_id, fid, today_str, today_str, today_str,
+                Decimal("0.00"), "Cash", "", "", self.admin_id
+            )
+
+        client = Client(HTTP_HOST="127.0.0.1")
+        client.post("/login/", {"username": "conc_admin", "password": "Password123!"})
+
+        # Same idempotency_key posted twice -> only 1 payment recorded
+        idem_payload = {
+            "farmer_id": str(fid),
+            "payment_date": today_str,
+            "period_start": today_str,
+            "period_end": today_str,
+            "total_amount": "300.00",
+            "payment_method": "Cash",
+            "idempotency_key": "idem-key-001",
+        }
+        r1 = client.post("/payments-dues/add/", idem_payload).json()
+        r2 = client.post("/payments-dues/add/", idem_payload).json()
+        self.assertTrue(r1["ok"])
+        self.assertTrue(r2["ok"])
+        self.assertTrue(r2.get("deduplicated"))
+        self.assertEqual(r1["payment"]["db_id"], r2["payment"]["db_id"])
+        self.assertEqual(coredb.get_total_outstanding(self.coop_id), Decimal("500.00"))
+
+        # Cross-tenant guard on quality test_add: conc_admin cannot create test for other_coop's farmer
+        other_fid, _ = coredb.create_farmer(
+            self.other_coop_id, "Foreign Farmer", "9807777777", "Lalitpur", self.other_admin_id
+        )
+        qt_cross = client.post("/fat-snf-test/add/", {
+            "farmer_id": str(other_fid),
+            "tested_at": f"{today_str}T08:00",
+            "entry_method": "DIRECT_SNF",
+            "fat": "4.5",
+            "snf": "8.5",
+        })
+        self.assertEqual(qt_cross.status_code, 400)
+        self.assertFalse(qt_cross.json()["ok"])
+
 
 
 

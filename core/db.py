@@ -8,9 +8,44 @@ Rules:
   - Use django.db.connection so Django manages the connection pool.
 """
 
-from django.db import connection, transaction
+import random
+import time
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone
 from core.calculations import allocate_payment_fifo
+
+
+_TRANSIENT_DB_ERR_CODES = {
+    1205,  # MySQL / TiDB lock wait timeout
+    1213,  # MySQL / TiDB deadlock
+    9007,  # TiDB write conflict
+}
+
+
+def _db_error_code(exc):
+    args = getattr(exc, "args", ())
+    if args and isinstance(args[0], int):
+        return args[0]
+    return None
+
+
+def _is_transient_db_error(exc):
+    return isinstance(exc, OperationalError) and _db_error_code(exc) in _TRANSIENT_DB_ERR_CODES
+
+
+def _is_duplicate_key_error(exc, key_fragment):
+    if not isinstance(exc, IntegrityError):
+        return False
+    code = _db_error_code(exc)
+    msg = str(exc)
+    return code == 1062 and key_fragment in msg
+
+
+def _backoff_sleep(attempt):
+    # Bounded exponential backoff with small jitter (seconds)
+    time.sleep(min(0.4, 0.03 * (2 ** attempt)) + random.uniform(0.0, 0.02))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -180,13 +215,18 @@ def get_administrator_profile(auth_user_id):
 # Farmers
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _next_farmer_code(cooperative_id, cur):
+def _next_farmer_code(cooperative_id, cur, offset=0):
     cur.execute(
-        "SELECT COUNT(*) FROM farmers WHERE cooperative_id = %s",
+        """
+        SELECT COALESCE(MAX(CAST(SUBSTRING(farmer_code, 3) AS UNSIGNED)), 0)
+        FROM farmers
+        WHERE cooperative_id = %s
+          AND farmer_code REGEXP '^F-[0-9]+$'
+        """,
         [cooperative_id],
     )
-    count = cur.fetchone()[0]
-    return "F-{:03d}".format(count + 1)
+    max_num = int(cur.fetchone()[0] or 0)
+    return "F-{:03d}".format(max_num + 1 + offset)
 
 
 def list_farmers(cooperative_id, search=None):
@@ -229,17 +269,36 @@ def get_farmer(cooperative_id, farmer_id):
         return _fetchone_dict(cur)
 
 
-def create_farmer(cooperative_id, full_name, phone, address, admin_id):
-    with connection.cursor() as cur:
-        code = _next_farmer_code(cooperative_id, cur)
-        cur.execute(
-            """
-            INSERT INTO farmers (cooperative_id, farmer_code, full_name, phone, address, created_by)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            """,
-            [cooperative_id, code, full_name, phone, address, admin_id],
-        )
-        return cur.lastrowid, code
+def create_farmer(cooperative_id, full_name, phone, address, admin_id, max_attempts=5):
+    for attempt in range(max_attempts):
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cur:
+                    # Serialize per-cooperative code generation even when farmers table is empty
+                    cur.execute(
+                        "SELECT id FROM cooperatives WHERE id = %s FOR UPDATE",
+                        [cooperative_id],
+                    )
+                    code = _next_farmer_code(cooperative_id, cur)
+                    cur.execute(
+                        """
+                        INSERT INTO farmers (cooperative_id, farmer_code, full_name, phone, address, created_by)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        [cooperative_id, code, full_name, phone, address, admin_id],
+                    )
+                    return cur.lastrowid, code
+        except IntegrityError as exc:
+            if _is_duplicate_key_error(exc, "uq_farmer_code") and attempt < max_attempts - 1:
+                _backoff_sleep(attempt)
+                continue
+            raise
+        except OperationalError as exc:
+            if _is_transient_db_error(exc) and attempt < max_attempts - 1:
+                _backoff_sleep(attempt)
+                continue
+            raise
+    raise RuntimeError("Could not generate a unique farmer code after concurrent retries.")
 
 
 def update_farmer(cooperative_id, farmer_id, full_name, phone, address):
@@ -410,13 +469,18 @@ def get_latest_test_for_farmer(cooperative_id, farmer_id):
 # Milk Collections
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _next_collection_code(cooperative_id, cur):
+def _next_collection_code(cooperative_id, cur, offset=0):
     cur.execute(
-        "SELECT COUNT(*) FROM milk_collections WHERE cooperative_id = %s",
+        """
+        SELECT COALESCE(MAX(CAST(SUBSTRING(collection_code, 4) AS UNSIGNED)), 0)
+        FROM milk_collections
+        WHERE cooperative_id = %s
+          AND collection_code REGEXP '^MC-[0-9]+$'
+        """,
         [cooperative_id],
     )
-    count = cur.fetchone()[0]
-    return "MC-{:04d}".format(count + 1)
+    max_num = int(cur.fetchone()[0] or 0)
+    return "MC-{:04d}".format(max_num + 1 + offset)
 
 
 def list_collections(cooperative_id, date_filter=None, session_filter=None, search=None):
@@ -477,22 +541,42 @@ def create_collection(cooperative_id, farmer_id, collection_date, session,
                       quantity, quality_test_id, entry_method,
                       applied_fat, applied_snf, applied_clr,
                       rate_id, fat_unit_rate, snf_unit_rate,
-                      rate_per_litre, total_amount, admin_id):
-    with connection.cursor() as cur:
-        code = _next_collection_code(cooperative_id, cur)
-        cur.execute(
-            """
-            INSERT INTO milk_collections
-                (cooperative_id, collection_code, farmer_id, collection_date, session,
-                 quantity, quality_test_id, entry_method, applied_fat, applied_snf, applied_clr,
-                 rate_id, fat_unit_rate, snf_unit_rate, rate_per_litre, total_amount, recorded_by)
-            VALUES (%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,%s)
-            """,
-            [cooperative_id, code, farmer_id, collection_date, session,
-             quantity, quality_test_id, entry_method, applied_fat, applied_snf, applied_clr,
-             rate_id, fat_unit_rate, snf_unit_rate, rate_per_litre, total_amount, admin_id],
-        )
-        return cur.lastrowid, code
+                      rate_per_litre, total_amount, admin_id, max_attempts=5):
+    for attempt in range(max_attempts):
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cur:
+                    # Serialize per-cooperative collection code generation
+                    cur.execute(
+                        "SELECT id FROM cooperatives WHERE id = %s FOR UPDATE",
+                        [cooperative_id],
+                    )
+                    code = _next_collection_code(cooperative_id, cur)
+                    cur.execute(
+                        """
+                        INSERT INTO milk_collections
+                            (cooperative_id, collection_code, farmer_id, collection_date, session,
+                             quantity, quality_test_id, entry_method, applied_fat, applied_snf, applied_clr,
+                             rate_id, fat_unit_rate, snf_unit_rate, rate_per_litre, total_amount, recorded_by)
+                        VALUES (%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,%s)
+                        """,
+                        [cooperative_id, code, farmer_id, collection_date, session,
+                         quantity, quality_test_id, entry_method, applied_fat, applied_snf, applied_clr,
+                         rate_id, fat_unit_rate, snf_unit_rate, rate_per_litre, total_amount, admin_id],
+                    )
+                    return cur.lastrowid, code
+        except IntegrityError as exc:
+            # Retry ONLY on collection_code collision; never retry duplicate farmer+date+session
+            if _is_duplicate_key_error(exc, "uq_collection_code") and attempt < max_attempts - 1:
+                _backoff_sleep(attempt)
+                continue
+            raise
+        except OperationalError as exc:
+            if _is_transient_db_error(exc) and attempt < max_attempts - 1:
+                _backoff_sleep(attempt)
+                continue
+            raise
+    raise RuntimeError("Could not generate a unique collection code after concurrent retries.")
 
 
 def update_collection(cooperative_id, collection_id, farmer_id, collection_date,
@@ -530,13 +614,24 @@ def delete_collection(cooperative_id, collection_id):
         return cur.rowcount
 
 
-def get_collection_paid_amount(collection_id):
+def get_collection_paid_amount(collection_id, cooperative_id=None):
     """Return total allocated payment amount for a single milk collection."""
     with connection.cursor() as cur:
-        cur.execute(
-            "SELECT COALESCE(SUM(allocated_amount), 0) FROM payment_allocations WHERE milk_collection_id = %s",
-            [collection_id],
-        )
+        if cooperative_id is not None:
+            cur.execute(
+                """
+                SELECT COALESCE(SUM(pa.allocated_amount), 0)
+                FROM payment_allocations pa
+                JOIN milk_collections mc ON mc.id = pa.milk_collection_id
+                WHERE pa.milk_collection_id = %s AND mc.cooperative_id = %s
+                """,
+                [collection_id, cooperative_id],
+            )
+        else:
+            cur.execute(
+                "SELECT COALESCE(SUM(allocated_amount), 0) FROM payment_allocations WHERE milk_collection_id = %s",
+                [collection_id],
+            )
         return cur.fetchone()[0]
 
 
@@ -595,67 +690,104 @@ def record_farmer_payment(
     reference_number,
     notes,
     admin_id,
+    max_attempts=4,
 ):
     """
     Atomically record a farmer payment and allocate it FIFO across unpaid collections
-    in [period_start, period_end]. Returns (payment_id, allocations_list).
+    in [period_start, period_end]. Retries the entire transaction on transient
+    deadlocks / lock timeouts / write conflicts. Returns (payment_id, allocations_list).
     """
-    with transaction.atomic():
-        with connection.cursor() as cur:
-            # Lock the farmer's collections in the period to prevent concurrent over-allocation
-            cur.execute(
-                """
-                SELECT id FROM milk_collections
-                WHERE cooperative_id = %s
-                  AND farmer_id = %s
-                  AND collection_date BETWEEN %s AND %s
-                  AND total_amount IS NOT NULL
-                FOR UPDATE
-                """,
-                [cooperative_id, farmer_id, period_start, period_end],
-            )
+    amount_dec = Decimal(str(total_amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if amount_dec <= Decimal("0.00"):
+        raise ValueError("Payment amount must be greater than zero.")
 
-            unpaid = get_farmer_unpaid_collections(
-                cooperative_id, farmer_id, period_start, period_end
-            )
-            if not unpaid:
-                raise ValueError("No unpaid collections found for this farmer in the selected period.")
+    for attempt in range(max_attempts):
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cur:
+                    # 1. Lock the farmer row first to serialize concurrent payments for this farmer
+                    #    across overlapping periods and prevent lock-order deadlocks.
+                    cur.execute(
+                        """
+                        SELECT id FROM farmers
+                        WHERE cooperative_id = %s AND id = %s
+                        FOR UPDATE
+                        """,
+                        [cooperative_id, farmer_id],
+                    )
+                    if cur.fetchone() is None:
+                        raise ValueError("Invalid farmer selected.")
 
-            allocations = allocate_payment_fifo(total_amount, unpaid)
+                    # 2. Lock the farmer's collections in deterministic ID order.
+                    cur.execute(
+                        """
+                        SELECT id FROM milk_collections
+                        WHERE cooperative_id = %s
+                          AND farmer_id = %s
+                          AND collection_date BETWEEN %s AND %s
+                          AND total_amount IS NOT NULL
+                        ORDER BY id ASC
+                        FOR UPDATE
+                        """,
+                        [cooperative_id, farmer_id, period_start, period_end],
+                    )
 
-            cur.execute(
-                """
-                INSERT INTO farmer_payments
-                    (cooperative_id, farmer_id, payment_date, period_start, period_end,
-                     total_amount, payment_method, reference_number, notes, recorded_by)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-                [
-                    cooperative_id,
-                    farmer_id,
-                    payment_date,
-                    period_start,
-                    period_end,
-                    total_amount,
-                    payment_method,
-                    reference_number or None,
-                    notes or None,
-                    admin_id,
-                ],
-            )
-            payment_id = cur.lastrowid
+                    unpaid = get_farmer_unpaid_collections(
+                        cooperative_id, farmer_id, period_start, period_end
+                    )
+                    if not unpaid:
+                        raise ValueError("No unpaid collections found for this farmer in the selected period.")
 
-            for collection_id, alloc_amount in allocations:
-                cur.execute(
-                    """
-                    INSERT INTO payment_allocations
-                        (payment_id, milk_collection_id, allocated_amount)
-                    VALUES (%s, %s, %s)
-                    """,
-                    [payment_id, collection_id, alloc_amount],
-                )
+                    allocations = allocate_payment_fifo(amount_dec, unpaid)
 
-            return payment_id, allocations
+                    cur.execute(
+                        """
+                        INSERT INTO farmer_payments
+                            (cooperative_id, farmer_id, payment_date, period_start, period_end,
+                             total_amount, payment_method, reference_number, notes, recorded_by)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        [
+                            cooperative_id,
+                            farmer_id,
+                            payment_date,
+                            period_start,
+                            period_end,
+                            amount_dec,
+                            payment_method,
+                            reference_number or None,
+                            notes or None,
+                            admin_id,
+                        ],
+                    )
+                    payment_id = cur.lastrowid
+
+                    for collection_id, alloc_amount in allocations:
+                        alloc_dec = Decimal(str(alloc_amount)).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+                        # Enforce strict positivity in app logic even if DB CHECK is disabled (e.g. TiDB)
+                        if alloc_dec <= Decimal("0.00"):
+                            raise ValueError("Allocated amount must be greater than zero.")
+                        cur.execute(
+                            """
+                            INSERT INTO payment_allocations
+                                (payment_id, milk_collection_id, allocated_amount)
+                            VALUES (%s, %s, %s)
+                            """,
+                            [payment_id, collection_id, alloc_dec],
+                        )
+
+                    return payment_id, allocations
+        except OperationalError as exc:
+            if _is_transient_db_error(exc) and attempt < max_attempts - 1:
+                _backoff_sleep(attempt)
+                continue
+            if _is_transient_db_error(exc):
+                raise RuntimeError(
+                    "Payment could not be recorded due to concurrent database activity. Please try again."
+                ) from exc
+            raise
 
 
 def get_payment_summary(cooperative_id, period_start, period_end):

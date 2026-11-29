@@ -1,29 +1,61 @@
 """
-Create the 6 DairyTrack business tables in dairytrack_db.
-Run with: venv\Scripts\python.exe sql\create_tables.py
+Create the 8 DairyTrack business tables in the configured MySQL-compatible database.
+
+Initialization Order (Required on a fresh database):
+  1. Ensure the target database exists (`DB_NAME`, default `dairytrack_db`).
+  2. Run Django framework migrations (`python manage.py migrate`) to create
+     `auth_user`, `django_session`, and framework tables.
+  3. Run this script (`python sql/create_tables.py`) to idempotently create
+     the 8 business tables via `CREATE TABLE IF NOT EXISTS` without affecting
+     existing data.
+
+Run with: venv\\Scripts\\python.exe sql\\create_tables.py
 """
 import os
-import sys
 
-# Load .env
-env_path = os.path.join(os.path.dirname(__file__), '..', '.env')
-with open(env_path) as f:
-    for line in f:
-        line = line.strip()
-        if line and not line.startswith('#') and '=' in line:
-            k, v = line.split('=', 1)
-            os.environ.setdefault(k.strip(), v.strip())
+
+def _load_env_file(env_path):
+    """Load key=value pairs from .env without overriding already-set env vars."""
+    if not os.path.isfile(env_path):
+        return
+    with open(env_path, encoding='utf-8') as f:
+        for raw_line in f:
+            line = raw_line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            if line.startswith('export '):
+                line = line[len('export '):].strip()
+            k, _, v = line.partition('=')
+            k = k.strip()
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+                v = v[1:-1]
+            if k:
+                os.environ.setdefault(k, v)
+
+
+_load_env_file(os.path.join(os.path.dirname(__file__), '..', '.env'))
 
 import MySQLdb
 
-conn = MySQLdb.connect(
-    host=os.environ['DB_HOST'],
-    port=int(os.environ['DB_PORT']),
-    user=os.environ['DB_USER'],
-    passwd=os.environ['DB_PASSWORD'],
-    db='dairytrack_db',
-    charset='utf8mb4',
-)
+db_name = os.environ.get('DB_NAME', 'dairytrack_db')
+connect_kwargs = {
+    'host': os.environ.get('DB_HOST', '127.0.0.1'),
+    'port': int(os.environ.get('DB_PORT', '3306')),
+    'user': os.environ.get('DB_USER', 'root'),
+    'passwd': os.environ.get('DB_PASSWORD', ''),
+    'db': db_name,
+    'charset': 'utf8mb4',
+}
+
+ssl_mode = os.environ.get('DB_SSL_MODE', '').strip()
+ssl_ca = os.environ.get('DB_SSL_CA', '').strip()
+if ssl_mode:
+    connect_kwargs['ssl_mode'] = ssl_mode
+if ssl_ca:
+    connect_kwargs['ssl'] = {'ca': ssl_ca}
+
+conn = MySQLdb.connect(**connect_kwargs)
 cur = conn.cursor()
 
 statements = [
@@ -181,7 +213,7 @@ conn.commit()
 
 cur.execute('SHOW TABLES')
 all_tables = [r[0] for r in cur.fetchall()]
-print('\nAll tables in dairytrack_db:')
+print(f'\nAll tables in {db_name}:')
 for t in all_tables:
     print(f'  - {t}')
 
