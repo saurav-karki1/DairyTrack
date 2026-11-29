@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block page_title %}Dashboard{% endblock %} — DairyTrack</title>
-  <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}" />
+  <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -19,12 +19,13 @@
     <!-- Sidebar brand -->
     <div class="sidebar-brand">
       <div class="sidebar-logo" aria-hidden="true">
-        <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="18" cy="18" r="18" fill="#166534"/>
-          <path d="M10 22c0-4.4 3.6-8 8-8s8 3.6 8 8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
-          <ellipse cx="18" cy="22" rx="5" ry="3.5" fill="#fff" fill-opacity=".9"/>
-          <path d="M14 14.5V12m8 2.5V12" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-        </svg>
+        <img
+          src="{% static 'img/dairytrack-logo.png' %}"
+          alt="DairyTrack"
+          class="sidebar-logo-img"
+          width="36"
+          height="36"
+        />
       </div>
       <div class="sidebar-brand-text">
         <span class="sidebar-brand-name">DairyTrack</span>

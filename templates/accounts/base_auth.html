@@ -5,21 +5,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}DairyTrack{% endblock %}</title>
-    <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
+    <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
     <link rel="stylesheet" href="{% static 'css/auth.css' %}?v=2">
 </head>
 <body class="auth-page {% block body_class %}{% endblock %}">
     <main class="auth-shell">
         <aside class="auth-brand-panel" aria-label="DairyTrack branding">
             <a href="{% url 'login' %}" class="brand-identity" aria-label="DairyTrack Home">
-                <span class="brand-icon" aria-hidden="true">
-                    <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <rect width="44" height="44" rx="12" fill="rgba(255,255,255,0.16)"/>
-                        <path d="M22 9C22 9 13 18.4 13 25.1C13 30.02 17.03 34 22 34C26.97 34 31 30.02 31 25.1C31 18.4 22 9 22 9Z" fill="#FFFFFF"/>
-                        <path d="M18 25.6C18 28.05 19.79 30 22 30" stroke="#166534" stroke-width="2.2" stroke-linecap="round"/>
-                    </svg>
-                </span>
-                <span class="brand-name">DairyTrack</span>
+                <div class="brand-logo-wrap">
+                    <img
+                        src="{% static 'img/dairytrack-logo.png' %}"
+                        alt="DairyTrack — Dairy Collection &amp; Cooperative Management"
+                        class="brand-logo-img"
+                        width="240"
+                        height="240"
+                    />
+                </div>
                 <span class="brand-tagline">Dairy Collection &amp; Cooperative Management</span>
             </a>
         </aside>

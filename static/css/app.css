@@ -148,6 +148,20 @@ body.sidebar-collapsed .nav-icon     { margin: 0; }
   width: 36px;
   height: 36px;
   margin-right: 2px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-logo-img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  display: block;
+  border-radius: 8px;
 }
 
 .sidebar-brand-text {

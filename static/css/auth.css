@@ -97,6 +97,25 @@ body.auth-page {
     opacity: 0.92;
 }
 
+/* Logo image wrapper — white card behind the PNG so it shows on dark panel */
+.brand-logo-wrap {
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 28px rgba(0, 0, 0, 0.18);
+}
+
+.brand-logo-img {
+    width: 200px;
+    height: 200px;
+    object-fit: contain;
+    display: block;
+}
+
+/* Legacy icon selector kept for safety (no longer rendered) */
 .brand-icon svg {
     width: 56px;
     height: 56px;
@@ -484,6 +503,16 @@ body.auth-page {
 
     .auth-brand-panel {
         padding: 28px 24px;
+    }
+
+    .brand-logo-wrap {
+        padding: 10px;
+        border-radius: 16px;
+    }
+
+    .brand-logo-img {
+        width: 150px;
+        height: 150px;
     }
 
     .brand-icon svg {

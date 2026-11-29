@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.2] - 2026-11-29 (Official DairyTrack Logo Integration)
+
+### Added
+- **Official Logo PNG (`static/img/dairytrack-logo.png`, 1024×1024):** Integrated across the entire application:
+  - **Auth pages (Login & Register):** Replaced hand-crafted inline SVG waterdrop with real logo image inside a white rounded card (`.brand-logo-wrap`) displayed on the dark-green brand panel. Uses `object-fit: contain` to preserve original aspect ratio.
+  - **Sidebar:** Replaced hand-crafted SVG icon with the logo PNG (36×36, white background, `border-radius: 8px`) inside the existing `.sidebar-logo` container.
+- **Favicon PNG (`static/img/favicon.png`, 256×256):** Extracted circular cow emblem from the official logo, linked in both `templates/accounts/base_auth.html` and `templates/base_app.html` as `type="image/png"` replacing the old `favicon.svg`.
+- **CSS rules** (`static/css/auth.css`, `static/css/app.css`): Added `.brand-logo-wrap`, `.brand-logo-img`, `.sidebar-logo-img` with responsive breakpoints (900 px tablet, 600 px mobile hidden).
+- **Updated tests** (`dashboard/tests.py`): `ProfileAndBrandingTests` updated to assert `dairytrack-logo.png` and `favicon.png` presence instead of old SVG selectors.
+
+### Changed
+- `templates/accounts/base_auth.html`: Favicon link → `favicon.png`; brand panel now uses `<img class="brand-logo-img">` inside `.brand-logo-wrap`.
+- `templates/base_app.html`: Favicon link → `favicon.png`; sidebar logo div now contains `<img class="sidebar-logo-img">`.
+
 ## [0.10.1] - 2026-11-29 (Simplified Reports, My Profile Page & Favicon)
 
 ### Changed

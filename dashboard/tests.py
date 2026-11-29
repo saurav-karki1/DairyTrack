@@ -607,16 +607,21 @@ class ProfileAndBrandingTests(DairyTrackTestCase):
     def test_login_register_logos_and_favicon(self):
         login_html = self.client.get("/login/").content.decode("utf-8")
         reg_html = self.client.get("/register/").content.decode("utf-8")
-        self.assertIn("brand-icon", login_html)
-        self.assertIn("favicon.svg", login_html)
-        self.assertIn("brand-icon", reg_html)
-        self.assertIn("favicon.svg", reg_html)
+        # Official logo PNG must appear on auth pages
+        self.assertIn("dairytrack-logo.png", login_html)
+        self.assertIn("brand-logo-img", login_html)
+        self.assertIn("favicon.png", login_html)
+        self.assertIn("dairytrack-logo.png", reg_html)
+        self.assertIn("brand-logo-img", reg_html)
+        self.assertIn("favicon.png", reg_html)
 
     def test_profile_page_and_sidebar_logo(self):
         self.client.force_login(self.user)
         dash_html = self.client.get("/dashboard/").content.decode("utf-8")
+        # Sidebar logo div must be present and use the official logo
         self.assertIn("sidebar-logo", dash_html)
-        self.assertIn("favicon.svg", dash_html)
+        self.assertIn("dairytrack-logo.png", dash_html)
+        self.assertIn("favicon.png", dash_html)
         self.assertIn('href="/profile/"', dash_html)
 
         prof_resp = self.client.get("/profile/")
