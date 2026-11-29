@@ -14,6 +14,17 @@
     }
   }
 
+  // Active milk rates for Rate/L calculation
+  var activeFatRate = 0, activeSnfRate = 0;
+  var rateDataEl = document.getElementById('activeRateJson');
+  if (rateDataEl) {
+    try {
+      var rateData = JSON.parse(rateDataEl.textContent);
+      activeFatRate = Number(rateData.fat_unit_rate) || 0;
+      activeSnfRate = Number(rateData.snf_unit_rate) || 0;
+    } catch (e) { /* use defaults */ }
+  }
+
   var pendingDeleteId = null;
 
   var searchInput       = document.getElementById('testSearchInput');
@@ -171,6 +182,9 @@
         '<td>' + Number(t.fat).toFixed(2) + '%</td>' +
         '<td><strong>' + Number(t.snf).toFixed(2) + '%</strong></td>' +
         '<td>' + (t.clr !== null && t.clr !== undefined ? Number(t.clr).toFixed(2) : '—') + '</td>' +
+        '<td><strong>' + ((activeFatRate > 0 || activeSnfRate > 0)
+          ? (Number(t.fat) * activeFatRate + Number(t.snf) * activeSnfRate).toFixed(2)
+          : '—') + '</strong></td>' +
         '<td class="actions-cell"><div class="row-actions">' +
           '<button type="button" class="action-btn action-delete" data-action="delete" data-id="' + t.db_id + '"><span>Delete</span></button>' +
         '</div></td>';
@@ -350,3 +364,4 @@
 
   renderTests();
 })();
+

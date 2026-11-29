@@ -8,7 +8,8 @@ Rules:
   - Use django.db.connection so Django manages the connection pool.
 """
 
-from django.db import connection
+from django.db import connection, transaction
+from core.calculations import allocate_payment_fifo
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -435,4 +436,299 @@ def delete_collection(cooperative_id, collection_id):
             [cooperative_id, collection_id],
         )
         return cur.rowcount
+
+
+def get_collection_paid_amount(collection_id):
+    """Return total allocated payment amount for a single milk collection."""
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT COALESCE(SUM(allocated_amount), 0) FROM payment_allocations WHERE milk_collection_id = %s",
+            [collection_id],
+        )
+        return cur.fetchone()[0]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Farmer Payments & Allocations
+# ─────────────────────────────────────────────────────────────────────────────
+
+def get_farmer_unpaid_collections(cooperative_id, farmer_id, period_start, period_end):
+    """
+    Return unpaid or partially-paid collections for a farmer in [period_start, period_end],
+    ordered oldest first (collection_date ASC, Morning before Evening, id ASC).
+    """
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                mc.id,
+                mc.collection_code,
+                mc.collection_date,
+                mc.session,
+                mc.quantity,
+                mc.applied_fat,
+                mc.applied_snf,
+                mc.rate_per_litre,
+                mc.total_amount,
+                COALESCE(pa_sum.paid_amount, 0) AS paid_amount,
+                (mc.total_amount - COALESCE(pa_sum.paid_amount, 0)) AS outstanding
+            FROM milk_collections mc
+            LEFT JOIN (
+                SELECT milk_collection_id, SUM(allocated_amount) AS paid_amount
+                FROM payment_allocations
+                GROUP BY milk_collection_id
+            ) pa_sum ON pa_sum.milk_collection_id = mc.id
+            WHERE mc.cooperative_id = %s
+              AND mc.farmer_id = %s
+              AND mc.collection_date BETWEEN %s AND %s
+              AND mc.total_amount IS NOT NULL
+              AND (mc.total_amount - COALESCE(pa_sum.paid_amount, 0)) > 0
+            ORDER BY mc.collection_date ASC,
+                     CASE WHEN mc.session = 'Morning' THEN 0 ELSE 1 END ASC,
+                     mc.id ASC
+            """,
+            [cooperative_id, farmer_id, period_start, period_end],
+        )
+        return _fetchall_dict(cur)
+
+
+def record_farmer_payment(
+    cooperative_id,
+    farmer_id,
+    payment_date,
+    period_start,
+    period_end,
+    total_amount,
+    payment_method,
+    reference_number,
+    notes,
+    admin_id,
+):
+    """
+    Atomically record a farmer payment and allocate it FIFO across unpaid collections
+    in [period_start, period_end]. Returns (payment_id, allocations_list).
+    """
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            # Lock the farmer's collections in the period to prevent concurrent over-allocation
+            cur.execute(
+                """
+                SELECT id FROM milk_collections
+                WHERE cooperative_id = %s
+                  AND farmer_id = %s
+                  AND collection_date BETWEEN %s AND %s
+                  AND total_amount IS NOT NULL
+                FOR UPDATE
+                """,
+                [cooperative_id, farmer_id, period_start, period_end],
+            )
+
+            unpaid = get_farmer_unpaid_collections(
+                cooperative_id, farmer_id, period_start, period_end
+            )
+            if not unpaid:
+                raise ValueError("No unpaid collections found for this farmer in the selected period.")
+
+            allocations = allocate_payment_fifo(total_amount, unpaid)
+
+            cur.execute(
+                """
+                INSERT INTO farmer_payments
+                    (cooperative_id, farmer_id, payment_date, period_start, period_end,
+                     total_amount, payment_method, reference_number, notes, recorded_by)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    cooperative_id,
+                    farmer_id,
+                    payment_date,
+                    period_start,
+                    period_end,
+                    total_amount,
+                    payment_method,
+                    reference_number or None,
+                    notes or None,
+                    admin_id,
+                ],
+            )
+            payment_id = cur.lastrowid
+
+            for collection_id, alloc_amount in allocations:
+                cur.execute(
+                    """
+                    INSERT INTO payment_allocations
+                        (payment_id, milk_collection_id, allocated_amount)
+                    VALUES (%s, %s, %s)
+                    """,
+                    [payment_id, collection_id, alloc_amount],
+                )
+
+            return payment_id, allocations
+
+
+def get_payment_summary(cooperative_id, period_start, period_end):
+    """
+    Return per-farmer payable, paid, and outstanding totals for collections
+    within [period_start, period_end].
+    """
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                f.id AS farmer_id,
+                f.farmer_code,
+                f.full_name AS farmer_name,
+                f.phone,
+                COUNT(mc.id) AS collection_count,
+                COALESCE(SUM(mc.quantity), 0) AS total_litres,
+                COALESCE(SUM(mc.total_amount), 0) AS total_payable,
+                COALESCE(SUM(COALESCE(pa_sum.paid_amount, 0)), 0) AS total_paid,
+                COALESCE(SUM(COALESCE(mc.total_amount, 0) - COALESCE(pa_sum.paid_amount, 0)), 0) AS outstanding
+            FROM farmers f
+            JOIN milk_collections mc
+              ON mc.farmer_id = f.id
+             AND mc.cooperative_id = %s
+             AND mc.collection_date BETWEEN %s AND %s
+             AND mc.total_amount IS NOT NULL
+            LEFT JOIN (
+                SELECT milk_collection_id, SUM(allocated_amount) AS paid_amount
+                FROM payment_allocations
+                GROUP BY milk_collection_id
+            ) pa_sum ON pa_sum.milk_collection_id = mc.id
+            WHERE f.cooperative_id = %s
+            GROUP BY f.id, f.farmer_code, f.full_name, f.phone
+            ORDER BY outstanding DESC, f.full_name ASC
+            """,
+            [cooperative_id, period_start, period_end, cooperative_id],
+        )
+        return _fetchall_dict(cur)
+
+
+def get_payment(cooperative_id, payment_id):
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                fp.*,
+                f.farmer_code,
+                f.full_name AS farmer_name,
+                f.phone AS farmer_phone,
+                a.full_name AS recorded_by_name
+            FROM farmer_payments fp
+            JOIN farmers f ON f.id = fp.farmer_id
+            JOIN administrator_accounts a ON a.id = fp.recorded_by
+            WHERE fp.cooperative_id = %s AND fp.id = %s
+            """,
+            [cooperative_id, payment_id],
+        )
+        return _fetchone_dict(cur)
+
+
+def get_payment_allocations(cooperative_id, payment_id):
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                pa.id,
+                pa.milk_collection_id,
+                pa.allocated_amount,
+                mc.collection_code,
+                mc.collection_date,
+                mc.session,
+                mc.quantity,
+                mc.rate_per_litre,
+                mc.total_amount AS collection_total
+            FROM payment_allocations pa
+            JOIN milk_collections mc ON mc.id = pa.milk_collection_id
+            WHERE pa.payment_id = %s AND mc.cooperative_id = %s
+            ORDER BY mc.collection_date ASC,
+                     CASE WHEN mc.session = 'Morning' THEN 0 ELSE 1 END ASC,
+                     mc.id ASC
+            """,
+            [payment_id, cooperative_id],
+        )
+        return _fetchall_dict(cur)
+
+
+def get_payment_history(cooperative_id, farmer_id=None, start_date=None, end_date=None):
+    with connection.cursor() as cur:
+        sql = """
+            SELECT
+                fp.*,
+                f.farmer_code,
+                f.full_name AS farmer_name,
+                a.full_name AS recorded_by_name
+            FROM farmer_payments fp
+            JOIN farmers f ON f.id = fp.farmer_id
+            JOIN administrator_accounts a ON a.id = fp.recorded_by
+            WHERE fp.cooperative_id = %s
+        """
+        params = [cooperative_id]
+        if farmer_id:
+            sql += " AND fp.farmer_id = %s"
+            params.append(farmer_id)
+        if start_date:
+            sql += " AND fp.payment_date >= %s"
+            params.append(start_date)
+        if end_date:
+            sql += " AND fp.payment_date <= %s"
+            params.append(end_date)
+        sql += " ORDER BY fp.payment_date DESC, fp.id DESC"
+        cur.execute(sql, params)
+        return _fetchall_dict(cur)
+
+
+def get_total_payments(cooperative_id, start_date=None, end_date=None):
+    with connection.cursor() as cur:
+        sql = "SELECT COALESCE(SUM(total_amount), 0) FROM farmer_payments WHERE cooperative_id = %s"
+        params = [cooperative_id]
+        if start_date and end_date:
+            sql += " AND payment_date BETWEEN %s AND %s"
+            params.extend([start_date, end_date])
+        cur.execute(sql, params)
+        return cur.fetchone()[0]
+
+
+def get_total_outstanding(cooperative_id):
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT COALESCE(SUM(COALESCE(mc.total_amount, 0) - COALESCE(pa_sum.paid_amount, 0)), 0)
+            FROM milk_collections mc
+            LEFT JOIN (
+                SELECT milk_collection_id, SUM(allocated_amount) AS paid_amount
+                FROM payment_allocations
+                GROUP BY milk_collection_id
+            ) pa_sum ON pa_sum.milk_collection_id = mc.id
+            WHERE mc.cooperative_id = %s
+              AND mc.total_amount IS NOT NULL
+            """,
+            [cooperative_id],
+        )
+        return cur.fetchone()[0]
+
+
+def get_recent_payments(cooperative_id, limit=5):
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                fp.id,
+                fp.payment_date,
+                fp.period_start,
+                fp.period_end,
+                fp.total_amount,
+                fp.payment_method,
+                f.farmer_code,
+                f.full_name AS farmer_name
+            FROM farmer_payments fp
+            JOIN farmers f ON f.id = fp.farmer_id
+            WHERE fp.cooperative_id = %s
+            ORDER BY fp.payment_date DESC, fp.id DESC
+            LIMIT %s
+            """,
+            [cooperative_id, limit],
+        )
+        return _fetchall_dict(cur)
+
 

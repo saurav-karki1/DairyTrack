@@ -29,7 +29,14 @@ urlpatterns = [
     # Rate Settings (POST only, used from fat_snf page)
     path("rates/set/", views.rate_set, name="rate_set"),
 
-    # Payments / Reports
-    path("payments-dues/", views.payments_view, name="payments_dues"),
+    # Payments & Dues
+    path("payments-dues/",                         views.payments_view,       name="payments_dues"),
+    path("payments-dues/summary/",                 views.payment_summary_api, name="payment_summary_api"),
+    path("payments-dues/farmer/<int:farmer_id>/payable/", views.farmer_payable_api, name="farmer_payable_api"),
+    path("payments-dues/add/",                     views.payment_add,         name="payment_add"),
+    path("payments-dues/<int:payment_id>/detail/", views.payment_detail,      name="payment_detail"),
+    path("payments-dues/history/",                 views.payment_history_api, name="payment_history_api"),
+
+    # Reports
     path("reports/",       views.reports_view,  name="reports"),
 ]

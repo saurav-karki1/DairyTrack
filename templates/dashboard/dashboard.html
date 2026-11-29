@@ -198,13 +198,17 @@
             {% for row in recent_payments %}
             <tr>
               <td class="farmer-name-cell">{{ row.farmer_name }}</td>
-              <td class="amount-cell">{{ row.amount_npr|floatformat:"0" }}</td>
+              <td class="amount-cell">{{ row.amount_npr|floatformat:"2" }}</td>
               <td class="date-cell">{{ row.date }}</td>
               <td>
                 <span class="badge {% if row.status == 'Paid' %}badge-paid{% else %}badge-pending{% endif %}">
                   {{ row.status }}
                 </span>
               </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="4" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No payments recorded yet.</td>
             </tr>
             {% endfor %}
           </tbody>

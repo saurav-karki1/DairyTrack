@@ -134,6 +134,11 @@
     return (isNaN(n) ? 0 : n).toFixed(2);
   }
 
+  function formatMoney(val) {
+    var n = Number(val);
+    return (isNaN(n) ? 0 : n).toFixed(2);
+  }
+
   function findFarmerById(farmerId) {
     for (var i = 0; i < farmers.length; i++) {
       if (farmers[i].farmer_id === farmerId) return farmers[i];
@@ -453,6 +458,16 @@
       tdQty.className = 'quantity-cell';
       tdQty.textContent = formatLitres(row.quantity) + ' L';
 
+      var tdRate = document.createElement('td');
+      tdRate.className = 'amount-cell';
+      tdRate.textContent = row.rate_per_litre != null ? formatMoney(row.rate_per_litre) : '—';
+
+      var tdTotal = document.createElement('td');
+      tdTotal.className = 'amount-cell';
+      tdTotal.innerHTML = row.total_amount != null
+        ? '<strong>' + formatMoney(row.total_amount) + '</strong>'
+        : '—';
+
       var tdActions = document.createElement('td');
       tdActions.className = 'actions-cell';
       var actionsWrap = document.createElement('div');
@@ -478,6 +493,8 @@
       tr.appendChild(tdDate);
       tr.appendChild(tdSess);
       tr.appendChild(tdQty);
+      tr.appendChild(tdRate);
+      tr.appendChild(tdTotal);
       tr.appendChild(tdActions);
 
       tableBody.appendChild(tr);
@@ -589,6 +606,10 @@
       viewSessionEl.className = 'badge ' + (record.session === 'Morning' ? 'badge-morning' : 'badge-evening');
     }
     if (viewQuantityEl) viewQuantityEl.textContent = formatLitres(record.quantity) + ' L';
+    var viewRateEl  = document.getElementById('viewCollectionRate');
+    var viewTotalEl = document.getElementById('viewCollectionTotal');
+    if (viewRateEl)  viewRateEl.textContent  = record.rate_per_litre != null ? 'NPR ' + formatMoney(record.rate_per_litre) : '—';
+    if (viewTotalEl) viewTotalEl.textContent = record.total_amount   != null ? 'NPR ' + formatMoney(record.total_amount)   : '—';
     openModal(viewModal, viewToEditBtn);
   }
 

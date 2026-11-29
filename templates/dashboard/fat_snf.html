@@ -108,6 +108,7 @@
             <th scope="col">Fat (%)</th>
             <th scope="col">SNF (%)</th>
             <th scope="col">CLR</th>
+            <th scope="col">Rate/L (NPR)</th>
             <th scope="col" class="actions-col">Actions</th>
           </tr>
         </thead>
@@ -321,5 +322,7 @@
 
 {% block extra_scripts %}
 {{ tests_json|json_script:"qualityTestsJson" }}
-<script src="{% static 'js/fat_snf.js' %}?v=1" defer></script>
+<script id="activeRateJson" type="application/json">{"fat_unit_rate": {% if active_rate %}{{ active_rate.fat_unit_rate }}{% else %}0{% endif %}, "snf_unit_rate": {% if active_rate %}{{ active_rate.snf_unit_rate }}{% else %}0{% endif %}}</script>
+<script src="{% static 'js/fat_snf.js' %}?v=2" defer></script>
 {% endblock %}
+

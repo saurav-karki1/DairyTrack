@@ -101,6 +101,21 @@ def dashboard_view(request):
 
     chart_data = {"labels": labels, "morning": morning_data, "evening": evening_data}
 
+    today_dt = datetime.date.today()
+    month_start = today_dt.replace(day=1).isoformat()
+    total_payments_npr = coredb.get_total_payments(coop_id, month_start, today)
+    outstanding_dues_npr = coredb.get_total_outstanding(coop_id)
+    raw_recent_payments = coredb.get_recent_payments(coop_id, limit=5)
+    recent_payments = [
+        {
+            "farmer_name": p["farmer_name"],
+            "amount_npr": float(p["total_amount"]),
+            "date": p["payment_date"].isoformat() if hasattr(p["payment_date"], "isoformat") else p["payment_date"],
+            "status": "Paid",
+        }
+        for p in raw_recent_payments
+    ]
+
     context = {
         "page_title": "Dashboard",
         "active_nav": "dashboard",
@@ -111,11 +126,11 @@ def dashboard_view(request):
             "today_collection_litres": float(summary["total"]),
             "morning_collection": float(summary["morning"]),
             "evening_collection": float(summary["evening"]),
-            "total_payments_npr": 0,
-            "outstanding_dues_npr": 0,
+            "total_payments_npr": float(total_payments_npr),
+            "outstanding_dues_npr": float(outstanding_dues_npr),
         },
         "recent_collection": _serialize_rows(recent_collections),
-        "recent_payments": [],
+        "recent_payments": recent_payments,
         "chart_data_json": chart_data,
     }
     return render(request, "dashboard/dashboard.html", context)
@@ -339,6 +354,23 @@ def collection_edit(request, collection_id):
         if not existing:
             return JsonResponse({"ok": False, "error": "Collection not found."})
 
+        new_total = (
+            calculate_total_amount(existing["rate_per_litre"], quantity)
+            if existing["rate_per_litre"] else None
+        )
+        paid_amount = coredb.get_collection_paid_amount(collection_id)
+        if paid_amount and Decimal(str(paid_amount)) > Decimal("0.00"):
+            if int(existing["farmer_id"]) != farmer_id:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Cannot change the farmer for a collection that already has allocated payments.",
+                })
+            if new_total is not None and new_total < Decimal(str(paid_amount)):
+                return JsonResponse({
+                    "ok": False,
+                    "error": f"Updated amount (NPR {new_total}) cannot be less than already paid amount (NPR {paid_amount}).",
+                })
+
         # Re-use existing quality and rate snapshots (do not recalculate on edit)
         rows = coredb.update_collection(
             cooperative_id=coop_id,
@@ -356,10 +388,7 @@ def collection_edit(request, collection_id):
             fat_unit_rate=existing["fat_unit_rate"],
             snf_unit_rate=existing["snf_unit_rate"],
             rate_per_litre=existing["rate_per_litre"],
-            total_amount=(
-                calculate_total_amount(existing["rate_per_litre"], quantity)
-                if existing["rate_per_litre"] else None
-            ),
+            total_amount=new_total,
         )
         return JsonResponse({"ok": True if rows else False})
     except Exception as exc:
@@ -373,6 +402,12 @@ def collection_delete(request, collection_id):
     if not admin:
         return JsonResponse({"ok": False, "error": "Not authenticated"}, status=401)
     try:
+        paid_amount = coredb.get_collection_paid_amount(collection_id)
+        if paid_amount and Decimal(str(paid_amount)) > Decimal("0.00"):
+            return JsonResponse({
+                "ok": False,
+                "error": "Cannot delete this collection because payments have already been allocated to it.",
+            })
         rows = coredb.delete_collection(coop_id, collection_id)
         return JsonResponse({"ok": bool(rows)})
     except Exception as exc:
@@ -529,23 +564,222 @@ def rate_set(request):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Payments / Reports placeholders (retained until implemented)
+# Payments & Dues
 # ─────────────────────────────────────────────────────────────────────────────
+
+VALID_PAYMENT_METHODS = ("Cash", "Bank Transfer", "Cheque", "Mobile Payment")
+
+
+def _parse_iso_date(val):
+    if not val:
+        return None
+    return datetime.date.fromisoformat(val)
+
 
 @login_required(login_url="login")
 def payments_view(request):
     admin, coop_id = _require_admin(request)
     if not admin:
         return redirect("login")
-    return render(request, "dashboard/placeholder.html", {
+
+    today = datetime.date.today()
+    # Default period: Monthly (1st of current month to today)
+    default_start = today.replace(day=1).isoformat()
+    default_end = today.isoformat()
+
+    summary_rows = _serialize_rows(coredb.get_payment_summary(coop_id, default_start, default_end))
+    history_rows = _serialize_rows(coredb.get_payment_history(coop_id))
+    farmers = _serialize_rows(coredb.list_farmers(coop_id))
+
+    total_payable = sum((r["total_payable"] for r in summary_rows), 0.0)
+    total_paid = sum((r["total_paid"] for r in summary_rows), 0.0)
+    total_outstanding = sum((r["outstanding"] for r in summary_rows), 0.0)
+
+    context = {
         "page_title": "Payments & Dues",
         "active_nav": "payments_dues",
-        "module_name": "Payments & Dues",
-        "module_description": "Calculate and manage farmer payments, dues, and payment history.",
-        "module_icon": "payment",
         "admin": admin,
         "cooperative_name": admin["cooperative_name"],
+        "today_date": default_end,
+        "default_start": default_start,
+        "default_end": default_end,
+        "total_payable": total_payable,
+        "total_paid": total_paid,
+        "total_outstanding": total_outstanding,
+        "summary_json": summary_rows,
+        "history_json": history_rows,
+        "farmers": farmers,
+    }
+    return render(request, "dashboard/payments.html", context)
+
+
+@login_required(login_url="login")
+@require_http_methods(["GET"])
+def payment_summary_api(request):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
+
+    start_str = request.GET.get("start", "").strip()
+    end_str = request.GET.get("end", "").strip()
+    try:
+        start_dt = _parse_iso_date(start_str)
+        end_dt = _parse_iso_date(end_str)
+        if not start_dt or not end_dt or start_dt > end_dt:
+            return JsonResponse({"ok": False, "error": "Invalid payment period dates."}, status=400)
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Invalid date format (expected YYYY-MM-DD)."}, status=400)
+
+    rows = _serialize_rows(coredb.get_payment_summary(coop_id, start_dt.isoformat(), end_dt.isoformat()))
+    total_payable = round(sum((r["total_payable"] for r in rows), 0.0), 2)
+    total_paid = round(sum((r["total_paid"] for r in rows), 0.0), 2)
+    total_outstanding = round(sum((r["outstanding"] for r in rows), 0.0), 2)
+
+    return JsonResponse({
+        "ok": True,
+        "summary": rows,
+        "totals": {
+            "total_payable": total_payable,
+            "total_paid": total_paid,
+            "total_outstanding": total_outstanding,
+        },
     })
+
+
+@login_required(login_url="login")
+@require_http_methods(["GET"])
+def farmer_payable_api(request, farmer_id):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
+
+    farmer = coredb.get_farmer(coop_id, farmer_id)
+    if not farmer:
+        return JsonResponse({"ok": False, "error": "Farmer not found."}, status=404)
+
+    start_str = request.GET.get("start", "").strip()
+    end_str = request.GET.get("end", "").strip()
+    try:
+        start_dt = _parse_iso_date(start_str)
+        end_dt = _parse_iso_date(end_str)
+        if not start_dt or not end_dt or start_dt > end_dt:
+            return JsonResponse({"ok": False, "error": "Invalid payment period dates."}, status=400)
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Invalid date format."}, status=400)
+
+    unpaid = _serialize_rows(
+        coredb.get_farmer_unpaid_collections(coop_id, farmer_id, start_dt.isoformat(), end_dt.isoformat())
+    )
+    total_outstanding = round(sum((c["outstanding"] for c in unpaid), 0.0), 2)
+
+    return JsonResponse({
+        "ok": True,
+        "farmer": _serialize_rows([farmer])[0],
+        "collections": unpaid,
+        "total_outstanding": total_outstanding,
+    })
+
+
+@login_required(login_url="login")
+@require_http_methods(["POST"])
+def payment_add(request):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
+
+    try:
+        farmer_id = int(request.POST.get("farmer_id", 0))
+        payment_date_str = request.POST.get("payment_date", "").strip()
+        period_start_str = request.POST.get("period_start", "").strip()
+        period_end_str = request.POST.get("period_end", "").strip()
+        amount_str = request.POST.get("total_amount", "").strip()
+        method = request.POST.get("payment_method", "Cash").strip()
+        reference = request.POST.get("reference_number", "").strip()
+        notes = request.POST.get("notes", "").strip()
+
+        farmer = coredb.get_farmer(coop_id, farmer_id)
+        if not farmer:
+            return JsonResponse({"ok": False, "error": "Invalid farmer selected."}, status=400)
+
+        payment_dt = _parse_iso_date(payment_date_str)
+        start_dt = _parse_iso_date(period_start_str)
+        end_dt = _parse_iso_date(period_end_str)
+        if not payment_dt or not start_dt or not end_dt or start_dt > end_dt:
+            return JsonResponse({"ok": False, "error": "Invalid payment or period dates."}, status=400)
+
+        if method not in VALID_PAYMENT_METHODS:
+            return JsonResponse({"ok": False, "error": "Invalid payment method."}, status=400)
+
+        amount = Decimal(amount_str).quantize(Decimal("0.01"))
+        if amount <= Decimal("0.00"):
+            return JsonResponse({"ok": False, "error": "Payment amount must be greater than zero."}, status=400)
+
+        payment_id, allocations = coredb.record_farmer_payment(
+            cooperative_id=coop_id,
+            farmer_id=farmer_id,
+            payment_date=payment_dt.isoformat(),
+            period_start=start_dt.isoformat(),
+            period_end=end_dt.isoformat(),
+            total_amount=amount,
+            payment_method=method,
+            reference_number=reference,
+            notes=notes,
+            admin_id=admin["id"],
+        )
+
+        payment_row = _serialize_rows([coredb.get_payment(coop_id, payment_id)])[0]
+        return JsonResponse({
+            "ok": True,
+            "payment": payment_row,
+            "allocations_count": len(allocations),
+        })
+    except ValueError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    except Exception as exc:
+        return JsonResponse({"ok": False, "error": f"Could not record payment: {exc}"}, status=500)
+
+
+@login_required(login_url="login")
+@require_http_methods(["GET"])
+def payment_detail(request, payment_id):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
+
+    payment = coredb.get_payment(coop_id, payment_id)
+    if not payment:
+        return JsonResponse({"ok": False, "error": "Payment record not found."}, status=404)
+
+    allocations = coredb.get_payment_allocations(coop_id, payment_id)
+    return JsonResponse({
+        "ok": True,
+        "payment": _serialize_rows([payment])[0],
+        "allocations": _serialize_rows(allocations),
+    })
+
+
+@login_required(login_url="login")
+@require_http_methods(["GET"])
+def payment_history_api(request):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
+
+    farmer_id_raw = request.GET.get("farmer_id", "").strip()
+    start_str = request.GET.get("start", "").strip() or None
+    end_str = request.GET.get("end", "").strip() or None
+
+    farmer_id = None
+    if farmer_id_raw:
+        try:
+            farmer_id = int(farmer_id_raw)
+        except ValueError:
+            return JsonResponse({"ok": False, "error": "Invalid farmer ID."}, status=400)
+
+    rows = _serialize_rows(
+        coredb.get_payment_history(coop_id, farmer_id=farmer_id, start_date=start_str, end_date=end_str)
+    )
+    return JsonResponse({"ok": True, "history": rows})
 
 
 @login_required(login_url="login")

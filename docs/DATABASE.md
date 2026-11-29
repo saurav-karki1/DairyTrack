@@ -102,19 +102,19 @@
 - **Foreign Keys:** `cooperative_id` -> `cooperatives(id)`, `farmer_id` -> `farmers(id)`, `quality_test_id` -> `milk_quality_tests(id)`, `rate_config_id` -> `milk_rates(id)`, `recorded_by` -> `users(id)`.
 - **Constraints:** `quantity > 0`, `applied_rate >= 0`, `total_amount >= 0`, matching `cooperative_id` integrity across referenced farmer/test/rate records.
 
-### 4.8 `payment_periods`
-- **Purpose:** Define cooperative-scoped flexible settlement periods (daily, weekly, fortnightly, monthly, custom start/end dates).
-- **Proposed Fields:** `id`, `cooperative_id`, `period_name`, `period_type`, `start_date`, `end_date`, `status` (`open`, `closed`, `settled`), `created_by`, `created_at`.
+### 4.8 `farmer_payments` *(Implemented)*
+- **Purpose:** Record cooperative-scoped full, partial, and multiple farmer payment headers for a selected settlement period (audit-preserved, no deletion).
+- **Fields:** `id`, `cooperative_id`, `farmer_id`, `payment_date`, `period_start`, `period_end`, `total_amount` (`DECIMAL(10,2)`), `payment_method` (`ENUM('Cash','Bank Transfer','Cheque','Mobile Payment')`), `reference_number`, `notes`, `recorded_by`, `created_at`.
 - **Primary Key:** `id`
-- **Foreign Keys:** `cooperative_id` -> `cooperatives(id)`, `created_by` -> `users(id)`.
-- **Constraints:** `start_date <= end_date`, `NOT NULL` on `cooperative_id`, `start_date`, `end_date`, `status`.
+- **Foreign Keys:** `cooperative_id` -> `cooperatives(id)`, `farmer_id` -> `farmers(id)`, `recorded_by` -> `administrator_accounts(id)`.
+- **Indexes:** `(cooperative_id, farmer_id)`, `(cooperative_id, payment_date)`, `(cooperative_id, period_start, period_end)`.
 
-### 4.9 `farmer_payments`
-- **Purpose:** Record cooperative-scoped full, partial, and multiple farmer payment transactions and remaining outstanding balances.
-- **Proposed Fields:** `id`, `cooperative_id`, `farmer_id`, `payment_period_id`, `total_earned` (`DECIMAL(10,2)`), `amount_paid` (`DECIMAL(10,2)`), `outstanding_balance` (`DECIMAL(10,2)`), `payment_date`, `payment_method`, `reference_note`, `recorded_by`, `created_at`.
+### 4.9 `payment_allocations` *(Implemented)*
+- **Purpose:** Junction table linking each payment to one or more `milk_collections` (FIFO oldest-unpaid-first allocation), enabling partial payments and preventing duplicate settlement or overpayment.
+- **Fields:** `id`, `payment_id`, `milk_collection_id`, `allocated_amount` (`DECIMAL(10,2)`), `created_at`.
 - **Primary Key:** `id`
-- **Foreign Keys:** `cooperative_id` -> `cooperatives(id)`, `farmer_id` -> `farmers(id)`, `payment_period_id` -> `payment_periods(id)`, `recorded_by` -> `users(id)`.
-- **Constraints:** `amount_paid > 0`, `outstanding_balance >= 0`, transactional safeguards preventing overpayment or duplicate settlement.
+- **Foreign Keys:** `payment_id` -> `farmer_payments(id)`, `milk_collection_id` -> `milk_collections(id)`.
+- **Constraints:** `UNIQUE(payment_id, milk_collection_id)`, `CHECK (allocated_amount > 0)`. Outstanding balance per collection is computed from `milk_collections.total_amount - COALESCE(SUM(allocated_amount), 0)`.
 
 ### 4.10 `audit_logs`
 - **Purpose:** Record important cooperative actions, pricing/test changes, and authorized record corrections per tenant.

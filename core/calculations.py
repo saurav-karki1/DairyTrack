@@ -53,3 +53,38 @@ def calculate_total_amount(rate_per_litre, quantity) -> Decimal:
     total = _d(rate_per_litre) * _d(quantity)
     return total.quantize(_TWO, rounding=ROUND_HALF_UP)
 
+
+def allocate_payment_fifo(payment_amount, unpaid_collections):
+    """
+    Allocate payment_amount across unpaid_collections using FIFO (oldest first).
+    unpaid_collections: iterable of dicts with 'id' and 'outstanding' (or 'total_amount' - 'paid_amount').
+    Returns list of (collection_id, allocated_decimal) tuples.
+    Raises ValueError if payment_amount <= 0 or exceeds total outstanding.
+    """
+    remaining = _d(payment_amount).quantize(_TWO, rounding=ROUND_HALF_UP)
+    if remaining <= Decimal("0.00"):
+        raise ValueError("Payment amount must be greater than zero.")
+
+    total_outstanding = sum(
+        (_d(c["outstanding"]).quantize(_TWO, rounding=ROUND_HALF_UP) for c in unpaid_collections),
+        Decimal("0.00"),
+    )
+    if remaining > total_outstanding:
+        raise ValueError(
+            f"Payment amount ({remaining}) exceeds total outstanding balance ({total_outstanding})."
+        )
+
+    allocations = []
+    for col in unpaid_collections:
+        if remaining <= Decimal("0.00"):
+            break
+        col_out = _d(col["outstanding"]).quantize(_TWO, rounding=ROUND_HALF_UP)
+        if col_out <= Decimal("0.00"):
+            continue
+        alloc = min(remaining, col_out).quantize(_TWO, rounding=ROUND_HALF_UP)
+        allocations.append((col["id"], alloc))
+        remaining = (remaining - alloc).quantize(_TWO, rounding=ROUND_HALF_UP)
+
+    return allocations
+
+

@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.0] - 2026-11-28 (Farmer Payment Management Module)
+
+### Added
+- Created `farmer_payments` and `payment_allocations` MySQL tables in `sql/schema.sql` and `sql/create_tables.py` supporting one-to-many payment settlements and multiple partial payments per collection with `CHECK (allocated_amount > 0)` and `UNIQUE(payment_id, milk_collection_id)`.
+- Added `allocate_payment_fifo()` in `core/calculations.py` (`Decimal` + `ROUND_HALF_UP`) to settle oldest unpaid collections first and prevent overpayment.
+- Added parameterized raw SQL helpers in `core/db.py` (`record_farmer_payment`, `get_farmer_unpaid_collections`, `get_payment_summary`, `get_payment`, `get_payment_allocations`, `get_payment_history`, `get_total_payments`, `get_total_outstanding`, `get_recent_payments`, `get_collection_paid_amount`) using `transaction.atomic()` and `FOR UPDATE` row locking.
+- Added payment endpoints in `dashboard/views.py` and `dashboard/urls.py`: `/payments-dues/`, `/payments-dues/summary/`, `/payments-dues/farmer/<id>/payable/`, `/payments-dues/add/`, `/payments-dues/<id>/detail/`, and `/payments-dues/history/`.
+- Created `templates/dashboard/payments.html` and `static/js/payments.js` with Daily, Weekly, Fortnightly, Monthly, and Custom Date Range selectors, farmer payable summary table, unpaid collections preview, Cash/Bank Transfer/Cheque/Mobile Payment methods, non-deletable payment history, and allocation receipt modal.
+
+### Changed
+- Updated `dashboard_view` in `dashboard/views.py` and `templates/dashboard/dashboard.html` to show live monthly payments, total outstanding dues, and recent payment activity from MySQL.
+- Added safeguards in `collection_edit` and `collection_delete` to protect collections that already have allocated payments.
+
 ## [0.8.0] - 2026-11-28 (MySQL Schema & Full Raw SQL Backend)
 
 ### Added

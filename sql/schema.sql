@@ -124,3 +124,48 @@ CREATE TABLE IF NOT EXISTS milk_collections (
     CONSTRAINT fk_col_admin   FOREIGN KEY (recorded_by)     REFERENCES administrator_accounts (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- -----------------------------------------------------------------------------
+-- 7. farmer_payments
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS farmer_payments (
+    id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    cooperative_id      INT UNSIGNED    NOT NULL,
+    farmer_id           INT UNSIGNED    NOT NULL,
+    payment_date        DATE            NOT NULL,
+    period_start        DATE            NOT NULL,
+    period_end          DATE            NOT NULL,
+    total_amount        DECIMAL(10,2)   NOT NULL,
+    payment_method      ENUM('Cash','Bank Transfer','Cheque','Mobile Payment') NOT NULL DEFAULT 'Cash',
+    reference_number    VARCHAR(100)    NULL,
+    notes               TEXT            NULL,
+    recorded_by         INT UNSIGNED    NOT NULL,
+    created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    INDEX idx_pay_coop_farmer  (cooperative_id, farmer_id),
+    INDEX idx_pay_coop_date    (cooperative_id, payment_date),
+    INDEX idx_pay_period       (cooperative_id, period_start, period_end),
+
+    CONSTRAINT fk_pay_coop   FOREIGN KEY (cooperative_id) REFERENCES cooperatives (id),
+    CONSTRAINT fk_pay_farmer FOREIGN KEY (farmer_id)      REFERENCES farmers (id),
+    CONSTRAINT fk_pay_admin  FOREIGN KEY (recorded_by)    REFERENCES administrator_accounts (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- 8. payment_allocations
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS payment_allocations (
+    id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payment_id          INT UNSIGNED    NOT NULL,
+    milk_collection_id  INT UNSIGNED    NOT NULL,
+    allocated_amount    DECIMAL(10,2)   NOT NULL,
+    created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    UNIQUE KEY uq_pay_collection (payment_id, milk_collection_id),
+
+    CONSTRAINT fk_alloc_payment    FOREIGN KEY (payment_id)         REFERENCES farmer_payments (id),
+    CONSTRAINT fk_alloc_collection FOREIGN KEY (milk_collection_id) REFERENCES milk_collections (id),
+
+    CONSTRAINT chk_alloc_positive  CHECK (allocated_amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+

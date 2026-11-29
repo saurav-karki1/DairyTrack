@@ -1,0 +1,381 @@
+{% extends "base_app.html" %}
+{% load static %}
+
+{% block page_title %}Payments & Dues{% endblock %}
+
+{% block content %}
+<div class="collection-wrapper">
+
+  <!-- ===== PAGE HEADER ===== -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-heading">Payments &amp; Dues</h1>
+      <p class="page-subheading">Calculate farmer dues by payment period, record full or partial settlements (FIFO), and view payment history.</p>
+    </div>
+    <div class="collection-header-actions">
+      <button type="button" class="btn-primary-app" id="recordPaymentBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span>Record Payment</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== SUMMARY CARDS ===== -->
+  <section class="cards-grid collection-cards-grid" aria-label="Payment period summary">
+    <div class="summary-card card-teal">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value"><span class="card-currency">NPR </span><span id="summaryTotalPayable">{{ total_payable|floatformat:2 }}</span></div>
+        <div class="card-label">Period Total Payable</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-emerald">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value"><span class="card-currency">NPR </span><span id="summaryTotalPaid">{{ total_paid|floatformat:2 }}</span></div>
+        <div class="card-label">Period Total Paid</div>
+      </div>
+    </div>
+
+    <div class="summary-card card-rose">
+      <div class="card-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+      </div>
+      <div class="card-body">
+        <div class="card-value"><span class="card-currency">NPR </span><span id="summaryTotalOutstanding">{{ total_outstanding|floatformat:2 }}</span></div>
+        <div class="card-label">Period Outstanding Balance</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== FEEDBACK BANNER ===== -->
+  <div id="paymentFeedback" class="app-alert" role="status" aria-live="polite" hidden>
+    <span id="paymentFeedbackText"></span>
+    <button type="button" class="app-alert-close" id="paymentFeedbackClose" aria-label="Dismiss message">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- ===== FARMER-WISE PAYABLE SUMMARY ===== -->
+  <section class="table-card" aria-label="Farmer payable summary">
+    <div class="table-card-header" style="flex-wrap:wrap;gap:12px;">
+      <div>
+        <h2 class="table-title">Farmer Payable Summary</h2>
+        <span class="toolbar-meta" id="periodRangeLabel">Period: {{ default_start }} to {{ default_end }}</span>
+      </div>
+      <div class="period-tabs" role="group" aria-label="Payment period preset">
+        <button type="button" class="period-tab-btn" data-period="daily">Daily</button>
+        <button type="button" class="period-tab-btn" data-period="weekly">Weekly</button>
+        <button type="button" class="period-tab-btn" data-period="fortnightly">Fortnightly</button>
+        <button type="button" class="period-tab-btn active" data-period="monthly">Monthly</button>
+        <button type="button" class="period-tab-btn" data-period="custom">Custom Range</button>
+      </div>
+    </div>
+
+    <div class="collection-toolbar">
+      <div class="collection-filters">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </span>
+          <input type="search" id="summarySearchInput" class="search-input" placeholder="Search farmer name or ID..." aria-label="Search payable summary by farmer" />
+        </div>
+
+        <div class="filter-group">
+          <label for="periodStartInput" class="sr-only">Period start date</label>
+          <input type="date" id="periodStartInput" class="filter-control" value="{{ default_start }}" aria-label="Period start date" />
+        </div>
+
+        <div class="filter-group">
+          <label for="periodEndInput" class="sr-only">Period end date</label>
+          <input type="date" id="periodEndInput" class="filter-control" value="{{ default_end }}" aria-label="Period end date" />
+        </div>
+
+        <button type="button" id="applyPeriodBtn" class="btn-secondary-app btn-sm-app">Apply Period</button>
+      </div>
+
+      <div class="toolbar-meta" id="summaryShowingCount">Showing {{ summary_json|length }} farmers</div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="data-table" id="summaryTable">
+        <thead>
+          <tr>
+            <th scope="col">Farmer ID</th>
+            <th scope="col">Farmer Name</th>
+            <th scope="col">Collections</th>
+            <th scope="col">Quantity (L)</th>
+            <th scope="col">Total Payable (NPR)</th>
+            <th scope="col">Paid (NPR)</th>
+            <th scope="col">Outstanding (NPR)</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="actions-col">Action</th>
+          </tr>
+        </thead>
+        <tbody id="summaryTableBody"></tbody>
+      </table>
+    </div>
+
+    <div id="summaryEmptyState" class="empty-state" hidden>
+      <p class="empty-state-title">No payable milk collections in this period</p>
+      <p class="empty-state-desc">Select another payment period or record milk collections with an active rate.</p>
+    </div>
+  </section>
+
+  <!-- ===== PAYMENT HISTORY TABLE ===== -->
+  <section class="table-card" style="margin-top: 1.5rem;" aria-label="Farmer payment history">
+    <div class="table-card-header">
+      <h2 class="table-title">Payment History</h2>
+      <span class="toolbar-meta">Audit trail preserved — payments cannot be deleted</span>
+    </div>
+
+    <div class="collection-toolbar">
+      <div class="collection-filters">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </span>
+          <input type="search" id="historySearchInput" class="search-input" placeholder="Search history by farmer or reference..." aria-label="Search payment history" />
+        </div>
+
+        <div class="filter-group">
+          <label for="historyFarmerFilter" class="sr-only">Filter by farmer</label>
+          <select id="historyFarmerFilter" class="filter-control" aria-label="Filter history by farmer">
+            <option value="">All Farmers</option>
+            {% for f in farmers %}
+            <option value="{{ f.db_id }}">{{ f.full_name }} ({{ f.farmer_code }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="toolbar-meta" id="historyShowingCount">Showing {{ history_json|length }} payments</div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="data-table" id="historyTable">
+        <thead>
+          <tr>
+            <th scope="col">Payment #</th>
+            <th scope="col">Payment Date</th>
+            <th scope="col">Farmer</th>
+            <th scope="col">Period Covered</th>
+            <th scope="col">Method</th>
+            <th scope="col">Reference</th>
+            <th scope="col">Amount (NPR)</th>
+            <th scope="col">Recorded By</th>
+            <th scope="col" class="actions-col">Details</th>
+          </tr>
+        </thead>
+        <tbody id="historyTableBody"></tbody>
+      </table>
+    </div>
+
+    <div id="historyEmptyState" class="empty-state" hidden>
+      <p class="empty-state-title">No payment records found</p>
+      <p class="empty-state-desc">Recorded payments will appear here with full collection allocation details.</p>
+    </div>
+  </section>
+
+</div>
+
+<!-- ===== MODAL: RECORD PAYMENT ===== -->
+<div class="modal-backdrop" id="paymentFormModal" role="dialog" aria-modal="true" aria-labelledby="paymentFormModalTitle" hidden>
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="paymentFormModalTitle">Record Farmer Payment</h2>
+        <p class="modal-subtitle">Automatically allocates payment to oldest unpaid collections first (FIFO).</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="paymentForm" class="modal-form" novalidate>
+      {% csrf_token %}
+
+      <div class="form-field">
+        <label for="payFarmerSelect">Farmer <span class="required-star">*</span></label>
+        <select id="payFarmerSelect" name="farmer_id" required aria-describedby="payFarmerError">
+          <option value="">Select registered farmer...</option>
+          {% for f in farmers %}
+          <option value="{{ f.db_id }}">{{ f.full_name }} ({{ f.farmer_code }})</option>
+          {% endfor %}
+        </select>
+        <p class="field-error-text" id="payFarmerError" aria-live="polite"></p>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-field">
+          <label for="payPeriodStart">Period Start <span class="required-star">*</span></label>
+          <input type="date" id="payPeriodStart" name="period_start" value="{{ default_start }}" required />
+        </div>
+        <div class="form-field">
+          <label for="payPeriodEnd">Period End <span class="required-star">*</span></label>
+          <input type="date" id="payPeriodEnd" name="period_end" value="{{ default_end }}" required />
+        </div>
+      </div>
+
+      <!-- Unpaid collections preview -->
+      <div class="unpaid-preview-box" id="unpaidPreviewBox">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-weight:600;color:var(--text-primary);">Unpaid Collections in Period</span>
+          <span>Outstanding: <strong id="modalOutstandingTotal" style="color:#b91c1c;">NPR 0.00</strong></span>
+        </div>
+        <div class="unpaid-preview-list" id="unpaidPreviewList">
+          <span style="color:var(--text-muted);">Select a farmer to load unpaid collections.</span>
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-field">
+          <label for="payDate">Payment Date <span class="required-star">*</span></label>
+          <input type="date" id="payDate" name="payment_date" value="{{ today_date }}" required aria-describedby="payDateError" />
+          <p class="field-error-text" id="payDateError" aria-live="polite"></p>
+        </div>
+        <div class="form-field">
+          <label for="payAmount">Payment Amount (NPR) <span class="required-star">*</span></label>
+          <input type="number" id="payAmount" name="total_amount" step="0.01" min="0.01" placeholder="0.00" required aria-describedby="payAmountError" />
+          <p class="field-error-text" id="payAmountError" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-field">
+          <label for="payMethod">Payment Method <span class="required-star">*</span></label>
+          <select id="payMethod" name="payment_method" required>
+            <option value="Cash">Cash</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+            <option value="Cheque">Cheque</option>
+            <option value="Mobile Payment">Mobile Payment</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="payReference">Reference / Txn No.</label>
+          <input type="text" id="payReference" name="reference_number" maxlength="100" placeholder="Optional cheque / txn ID" />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="payNotes">Notes</label>
+        <textarea id="payNotes" name="notes" rows="2" placeholder="Optional payment remarks..."></textarea>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary-app" data-modal-close>Cancel</button>
+        <button type="submit" class="btn-primary-app" id="savePaymentBtn">Confirm Payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== MODAL: VIEW PAYMENT DETAILS & ALLOCATIONS ===== -->
+<div class="modal-backdrop" id="paymentDetailModal" role="dialog" aria-modal="true" aria-labelledby="paymentDetailModalTitle" hidden>
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="paymentDetailModalTitle">Payment Receipt &amp; Allocations</h2>
+        <p class="modal-subtitle">Breakdown of milk collections settled by this payment.</p>
+      </div>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <dl class="detail-list">
+        <div class="detail-row">
+          <dt>Payment ID</dt>
+          <dd><span class="id-badge" id="viewPayId"></span></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Farmer</dt>
+          <dd id="viewPayFarmer"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Payment Date</dt>
+          <dd id="viewPayDate"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Period Covered</dt>
+          <dd id="viewPayPeriod"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Method</dt>
+          <dd id="viewPayMethod"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Reference</dt>
+          <dd id="viewPayReference"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Total Amount</dt>
+          <dd><strong id="viewPayAmount"></strong></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Recorded By</dt>
+          <dd id="viewPayRecordedBy"></dd>
+        </div>
+        <div class="detail-row">
+          <dt>Notes</dt>
+          <dd id="viewPayNotes"></dd>
+        </div>
+      </dl>
+
+      <div style="margin-top: 8px;">
+        <h3 style="font-size:0.88rem;font-weight:700;margin-bottom:8px;color:var(--text-primary);">Allocated Milk Collections (FIFO)</h3>
+        <div class="table-scroll">
+          <table class="data-table" style="font-size:0.82rem;">
+            <thead>
+              <tr>
+                <th scope="col">Collection ID</th>
+                <th scope="col">Date</th>
+                <th scope="col">Session</th>
+                <th scope="col">Collection Total</th>
+                <th scope="col">Allocated</th>
+              </tr>
+            </thead>
+            <tbody id="viewAllocationsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-primary-app" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ summary_json|json_script:"paymentSummaryJson" }}
+{{ history_json|json_script:"paymentHistoryJson" }}
+{{ today_date|json_script:"paymentTodayDateJson" }}
+<script src="{% static 'js/payments.js' %}?v=1" defer></script>
+{% endblock %}
+
