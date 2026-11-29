@@ -23,7 +23,7 @@
   <div class="page-header no-print">
     <div>
       <h1 class="page-heading">Reports &amp; Analytics</h1>
-      <p class="page-subheading">Collection summaries, farmer statements, payment dues, Morning vs Evening comparisons, and Fat/SNF quality analysis.</p>
+      <p class="page-subheading">Weekly, monthly, custom date range milk collection reports and payment summaries.</p>
     </div>
     <div class="collection-header-actions report-export-actions">
       <button type="button" class="btn-secondary-app" id="printReportBtn" title="Print report">
@@ -56,7 +56,7 @@
     </div>
   </div>
 
-  <!-- ===== REPORT CATEGORY PILLS + FILTER TOOLBAR ===== -->
+  <!-- ===== 4 REPORT CATEGORY TABS + DYNAMIC FILTER BAR ===== -->
   <section class="table-card no-print" aria-label="Report filters and categories">
     <div class="report-category-bar" id="reportCategoryBar" role="tablist" aria-label="Report categories">
       {% for cat in categories %}
@@ -71,47 +71,55 @@
     </div>
 
     <div class="collection-toolbar report-filters-toolbar">
-      <div class="collection-filters report-filters-grid">
-        <div class="filter-group report-filter-field">
-          <label for="reportTypeSelect" class="report-filter-label">Report Category</label>
-          <select id="reportTypeSelect" class="filter-control">
-            {% for cat in categories %}
-            <option value="{{ cat.code }}" {% if cat.code == initial_report_json.report_type %}selected{% endif %}>{{ cat.label }}</option>
+      <div class="collection-filters report-filters-simplified">
+        <!-- Weekly selector -->
+        <div class="filter-group report-filter-field" id="weeklyFilterGroup">
+          <label for="reportWeekInput" class="report-filter-label">Select Week</label>
+          <input type="week" id="reportWeekInput" class="filter-control" value="{{ default_iso_week }}" />
+        </div>
+
+        <!-- Monthly selectors -->
+        <div class="filter-group report-filter-field" id="monthlyMonthGroup" hidden>
+          <label for="reportMonthSelect" class="report-filter-label">Month</label>
+          <select id="reportMonthSelect" class="filter-control">
+            <option value="1" {% if current_month == 1 %}selected{% endif %}>January</option>
+            <option value="2" {% if current_month == 2 %}selected{% endif %}>February</option>
+            <option value="3" {% if current_month == 3 %}selected{% endif %}>March</option>
+            <option value="4" {% if current_month == 4 %}selected{% endif %}>April</option>
+            <option value="5" {% if current_month == 5 %}selected{% endif %}>May</option>
+            <option value="6" {% if current_month == 6 %}selected{% endif %}>June</option>
+            <option value="7" {% if current_month == 7 %}selected{% endif %}>July</option>
+            <option value="8" {% if current_month == 8 %}selected{% endif %}>August</option>
+            <option value="9" {% if current_month == 9 %}selected{% endif %}>September</option>
+            <option value="10" {% if current_month == 10 %}selected{% endif %}>October</option>
+            <option value="11" {% if current_month == 11 %}selected{% endif %}>November</option>
+            <option value="12" {% if current_month == 12 %}selected{% endif %}>December</option>
+          </select>
+        </div>
+
+        <div class="filter-group report-filter-field" id="monthlyYearGroup" hidden>
+          <label for="reportYearSelect" class="report-filter-label">Year</label>
+          <select id="reportYearSelect" class="filter-control">
+            {% for y in year_options %}
+            <option value="{{ y }}" {% if y == current_year %}selected{% endif %}>{{ y }}</option>
             {% endfor %}
           </select>
         </div>
 
-        <div class="filter-group report-filter-field" id="reportStartGroup">
-          <label for="reportStartDate" class="report-filter-label">Start Date</label>
+        <!-- Custom & Payment Summary date range -->
+        <div class="filter-group report-filter-field" id="rangeStartGroup" hidden>
+          <label for="reportStartDate" class="report-filter-label" id="rangeStartLabel">Start Date</label>
           <input type="date" id="reportStartDate" class="filter-control" value="{{ initial_report_json.period_start }}" />
         </div>
 
-        <div class="filter-group report-filter-field">
-          <label for="reportEndDate" class="report-filter-label" id="reportEndDateLabel">End Date</label>
+        <div class="filter-group report-filter-field" id="rangeEndGroup" hidden>
+          <label for="reportEndDate" class="report-filter-label" id="rangeEndLabel">End Date</label>
           <input type="date" id="reportEndDate" class="filter-control" value="{{ initial_report_json.period_end }}" />
-        </div>
-
-        <div class="filter-group report-filter-field">
-          <label for="reportFarmerSelect" class="report-filter-label">Farmer</label>
-          <select id="reportFarmerSelect" class="filter-control">
-            <option value="">All Farmers</option>
-            {% for f in farmers %}
-            <option value="{{ f.db_id }}">{{ f.full_name }} ({{ f.farmer_code }})</option>
-            {% endfor %}
-          </select>
         </div>
 
         <div class="report-filter-actions">
           <button type="button" id="generateReportBtn" class="btn-primary-app btn-sm-app">Generate Report</button>
         </div>
-      </div>
-
-      <div class="report-quick-presets">
-        <span class="toolbar-meta">Quick Range:</span>
-        <button type="button" class="period-tab-btn btn-xs-preset" data-range="today">Today</button>
-        <button type="button" class="period-tab-btn btn-xs-preset" data-range="week">Last 7 Days</button>
-        <button type="button" class="period-tab-btn btn-xs-preset" data-range="month">This Month</button>
-        <button type="button" class="period-tab-btn btn-xs-preset" data-range="prev_month">Last Month</button>
       </div>
     </div>
   </section>
@@ -131,7 +139,7 @@
     <div>
       <h2 class="report-active-title" id="activeReportTitle">{{ initial_report_json.report_title }}</h2>
       <p class="report-active-subtitle" id="activeReportSubtitle">
-        Period: {{ initial_report_json.period_start }} to {{ initial_report_json.period_end }} · All Farmers
+        Period: {{ initial_report_json.period_start }} to {{ initial_report_json.period_end }}
       </p>
     </div>
     <div id="reportMetaNotes" class="report-meta-notes"></div>
@@ -140,8 +148,8 @@
   <!-- ===== SUMMARY CARDS ===== -->
   <section class="cards-grid reports-cards-grid" id="reportSummaryCards" aria-label="Report summary metrics"></section>
 
-  <!-- ===== CHART & MORNING VS EVENING COMPARISON ===== -->
-  <section class="report-visual-grid" id="reportVisualSection" aria-label="Report chart and session comparison">
+  <!-- ===== CHART SECTION ===== -->
+  <section class="report-visual-grid single-visual" id="reportVisualSection" aria-label="Report chart">
     <div class="chart-card" id="reportChartCard">
       <div class="chart-card-header">
         <div>
@@ -151,29 +159,6 @@
       </div>
       <div class="chart-container report-chart-box">
         <canvas id="reportMainChart" aria-label="Report visualization chart" role="img"></canvas>
-      </div>
-    </div>
-
-    <div class="table-card" id="reportComparisonCard">
-      <div class="table-card-header">
-        <div>
-          <h3 class="table-title">Morning vs Evening Comparison</h3>
-          <span class="toolbar-meta">Volume, collections count &amp; payable NPR split</span>
-        </div>
-      </div>
-      <div class="table-scroll">
-        <table class="data-table" id="reportComparisonTable">
-          <thead>
-            <tr>
-              <th scope="col">Session</th>
-              <th scope="col">Entries</th>
-              <th scope="col">Litres (L)</th>
-              <th scope="col">Share</th>
-              <th scope="col">Payable (NPR)</th>
-            </tr>
-          </thead>
-          <tbody id="reportComparisonBody"></tbody>
-        </table>
       </div>
     </div>
   </section>
@@ -186,7 +171,6 @@
 
 {% block extra_scripts %}
 {{ initial_report_json|json_script:"initialReportJson" }}
-<script id="reportsDatesJson" type="application/json">{"today": "{{ today_date }}", "week_start": "{{ week_start }}", "month_start": "{{ month_start }}"}</script>
-<script src="{% static 'js/reports.js' %}?v=1" defer></script>
+<script id="reportsDatesJson" type="application/json">{"today": "{{ today_date }}", "week_start": "{{ week_start }}", "week_end": "{{ week_end }}", "month_start": "{{ month_start }}"}</script>
+<script src="{% static 'js/reports.js' %}?v=2" defer></script>
 {% endblock %}
-

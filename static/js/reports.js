@@ -1,12 +1,11 @@
 /**
- * reports.js — DairyTrack Reports & Analytics Frontend Controller
+ * reports.js — DairyTrack Simplified Reports & Analytics Controller
  *
- * Manages:
- *   - Switching across all 9 report categories
- *   - Historical date range & farmer filtering
- *   - Dynamic KPI summary cards, Chart.js graphs, Morning vs Evening comparison
- *   - Multi-section report tables with status badges and total rows
- *   - Synchronized CSV export, PDF export, and Print layout
+ * Supports exactly 4 approved report categories:
+ *   1. weekly_collection  (Week selector)
+ *   2. monthly_collection (Month + Year selectors)
+ *   3. custom_collection  (Start + End date)
+ *   4. payment_summary    (Payment Date Range: Start + End date)
  */
 (function () {
   'use strict';
@@ -22,18 +21,24 @@
   }
 
   var initialReport = readJsonScript('initialReportJson', null);
-  var defaultDates  = readJsonScript('reportsDatesJson', { today: '', week_start: '', month_start: '' });
+  var defaultDates  = readJsonScript('reportsDatesJson', { today: '', week_start: '', week_end: '', month_start: '' });
 
-  var categoryBar       = document.getElementById('reportCategoryBar');
+  var activeReportType = (initialReport && initialReport.report_type) || 'weekly_collection';
+
   var categoryPills     = document.querySelectorAll('.report-category-pill');
-  var reportTypeSelect  = document.getElementById('reportTypeSelect');
-  var startGroup        = document.getElementById('reportStartGroup');
+  var weeklyFilterGroup = document.getElementById('weeklyFilterGroup');
+  var weekInput         = document.getElementById('reportWeekInput');
+  var monthlyMonthGroup = document.getElementById('monthlyMonthGroup');
+  var monthlyYearGroup  = document.getElementById('monthlyYearGroup');
+  var monthSelect       = document.getElementById('reportMonthSelect');
+  var yearSelect        = document.getElementById('reportYearSelect');
+  var rangeStartGroup   = document.getElementById('rangeStartGroup');
+  var rangeEndGroup     = document.getElementById('rangeEndGroup');
+  var rangeStartLabel   = document.getElementById('rangeStartLabel');
+  var rangeEndLabel     = document.getElementById('rangeEndLabel');
   var startDateInput    = document.getElementById('reportStartDate');
   var endDateInput      = document.getElementById('reportEndDate');
-  var endDateLabel      = document.getElementById('reportEndDateLabel');
-  var farmerSelect      = document.getElementById('reportFarmerSelect');
   var generateBtn       = document.getElementById('generateReportBtn');
-  var presetBtns        = document.querySelectorAll('.btn-xs-preset');
 
   var printBtn          = document.getElementById('printReportBtn');
   var exportCsvLink     = document.getElementById('exportCsvLink');
@@ -50,12 +55,9 @@
   var printMetaEl       = document.getElementById('printReportMeta');
 
   var cardsGridEl       = document.getElementById('reportSummaryCards');
-  var visualSectionEl   = document.getElementById('reportVisualSection');
   var chartTitleEl      = document.getElementById('reportChartTitle');
   var chartSubtitleEl   = document.getElementById('reportChartSubtitle');
   var chartCanvasEl     = document.getElementById('reportMainChart');
-  var comparisonCardEl  = document.getElementById('reportComparisonCard');
-  var comparisonBodyEl  = document.getElementById('reportComparisonBody');
   var sectionsEl        = document.getElementById('reportSectionsContainer');
 
   var chartInstance = null;
@@ -66,6 +68,54 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function isoDate(dt) {
+    var y = dt.getFullYear();
+    var m = String(dt.getMonth() + 1).padStart(2, '0');
+    var d = String(dt.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
+  }
+
+  function parseIsoWeekRange(weekStr) {
+    // weekStr format: YYYY-Www (ISO 8601 week)
+    var m = /^(\d{4})-W(\d{2})$/.exec(weekStr || '');
+    if (!m) return null;
+    var year = parseInt(m[1], 10);
+    var week = parseInt(m[2], 10);
+    // Jan 4 is always in ISO week 1
+    var jan4 = new Date(year, 0, 4);
+    var dayOfWeek = jan4.getDay() || 7; // Mon=1 .. Sun=7
+    var mondayWeek1 = new Date(year, 0, 4 - (dayOfWeek - 1));
+    var monday = new Date(mondayWeek1.getFullYear(), mondayWeek1.getMonth(), mondayWeek1.getDate() + (week - 1) * 7);
+    var sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    return { start: isoDate(monday), end: isoDate(sunday) };
+  }
+
+  function parseMonthRange(yearVal, monthVal) {
+    var y = parseInt(yearVal, 10);
+    var m = parseInt(monthVal, 10);
+    if (isNaN(y) || isNaN(m)) return null;
+    var first = new Date(y, m - 1, 1);
+    var last  = new Date(y, m, 0);
+    return { start: isoDate(first), end: isoDate(last) };
+  }
+
+  function getActiveDateRange() {
+    if (activeReportType === 'weekly_collection') {
+      var wRange = parseIsoWeekRange(weekInput ? weekInput.value : '');
+      if (wRange) return wRange;
+      return { start: defaultDates.week_start || defaultDates.today, end: defaultDates.week_end || defaultDates.today };
+    }
+    if (activeReportType === 'monthly_collection') {
+      var mRange = parseMonthRange(yearSelect ? yearSelect.value : '', monthSelect ? monthSelect.value : '');
+      if (mRange) return mRange;
+      return { start: defaultDates.month_start || defaultDates.today, end: defaultDates.today };
+    }
+    return {
+      start: startDateInput ? startDateInput.value : '',
+      end: endDateInput ? endDateInput.value : ''
+    };
   }
 
   function showAlert(msg) {
@@ -81,15 +131,11 @@
   if (alertClose) alertClose.addEventListener('click', hideAlert);
 
   function buildQueryString() {
-    var report = reportTypeSelect ? reportTypeSelect.value : 'daily_collection';
-    var start  = startDateInput ? startDateInput.value : '';
-    var end    = endDateInput ? endDateInput.value : '';
-    var fid    = farmerSelect ? farmerSelect.value : '';
+    var range = getActiveDateRange();
     var params = new URLSearchParams();
-    params.set('report', report);
-    if (start) params.set('start', start);
-    if (end) params.set('end', end);
-    if (fid) params.set('farmer_id', fid);
+    params.set('report', activeReportType);
+    if (range.start) params.set('start', range.start);
+    if (range.end) params.set('end', range.end);
     return params.toString();
   }
 
@@ -99,33 +145,36 @@
     if (exportPdfLink) exportPdfLink.href = '/reports/export/pdf/?' + qs;
   }
 
-  function syncCategorySelection(reportType, adjustDates) {
-    if (reportTypeSelect) reportTypeSelect.value = reportType;
+  function updateFilterVisibility(reportType) {
+    activeReportType = reportType;
     categoryPills.forEach(function (pill) {
       var active = pill.getAttribute('data-report-type') === reportType;
       pill.classList.toggle('active', active);
       pill.setAttribute('aria-selected', active ? 'true' : 'false');
     });
 
-    if (endDateLabel) {
-      endDateLabel.textContent = reportType === 'outstanding_dues' ? 'As of Date' : 'End Date';
+    var isWeekly  = reportType === 'weekly_collection';
+    var isMonthly = reportType === 'monthly_collection';
+    var isRange   = reportType === 'custom_collection' || reportType === 'payment_summary';
+
+    if (weeklyFilterGroup) weeklyFilterGroup.hidden = !isWeekly;
+    if (monthlyMonthGroup) monthlyMonthGroup.hidden = !isMonthly;
+    if (monthlyYearGroup)  monthlyYearGroup.hidden  = !isMonthly;
+    if (rangeStartGroup)   rangeStartGroup.hidden   = !isRange;
+    if (rangeEndGroup)     rangeEndGroup.hidden     = !isRange;
+
+    if (rangeStartLabel) {
+      rangeStartLabel.textContent = reportType === 'payment_summary' ? 'Payment From' : 'Start Date';
     }
-    if (startGroup) {
-      startGroup.style.opacity = reportType === 'outstanding_dues' ? '0.6' : '1';
+    if (rangeEndLabel) {
+      rangeEndLabel.textContent = reportType === 'payment_summary' ? 'Payment To' : 'End Date';
     }
 
-    if (adjustDates && defaultDates.today) {
-      if (reportType === 'daily_collection') {
-        if (startDateInput) startDateInput.value = defaultDates.today;
-        if (endDateInput) endDateInput.value = defaultDates.today;
-      } else if (reportType === 'weekly_collection') {
-        if (startDateInput) startDateInput.value = defaultDates.week_start || defaultDates.today;
-        if (endDateInput) endDateInput.value = defaultDates.today;
-      } else if (reportType === 'monthly_collection' || reportType === 'payment_summary' || reportType === 'farmer_payment' || reportType === 'farmer_collection' || reportType === 'quality_analysis') {
-        if (startDateInput) startDateInput.value = defaultDates.month_start || defaultDates.today;
-        if (endDateInput) endDateInput.value = defaultDates.today;
-      }
+    if (reportType === 'payment_summary' && startDateInput && endDateInput) {
+      if (!startDateInput.value) startDateInput.value = defaultDates.month_start || defaultDates.today;
+      if (!endDateInput.value) endDateInput.value = defaultDates.today;
     }
+
     updateExportLinks();
   }
 
@@ -182,10 +231,6 @@
       if (chartSpec.type === 'bar' && copy.borderRadius === undefined) {
         copy.borderRadius = 5;
       }
-      if (chartSpec.type === 'line') {
-        copy.fill = false;
-        copy.borderWidth = 2.5;
-      }
       return copy;
     });
 
@@ -215,54 +260,11 @@
     });
   }
 
-  function renderComparison(includeComparison, comp) {
-    if (!comparisonCardEl || !visualSectionEl) return;
-    if (!includeComparison || !comp) {
-      comparisonCardEl.hidden = true;
-      visualSectionEl.classList.add('single-visual');
-      return;
-    }
-    comparisonCardEl.hidden = false;
-    visualSectionEl.classList.remove('single-visual');
-    if (!comparisonBodyEl) return;
-
-    var m = comp.morning || {};
-    var e = comp.evening || {};
-    var t = comp.total || {};
-
-    comparisonBodyEl.innerHTML =
-      '<tr>' +
-        '<td><span class="badge badge-morning">Morning</span></td>' +
-        '<td>' + escapeHtml(m.count) + '</td>' +
-        '<td class="quantity-cell"><strong>' + escapeHtml(m.litres_str) + ' L</strong></td>' +
-        '<td>' + escapeHtml(m.share_pct) + '%</td>' +
-        '<td class="amount-cell">' + escapeHtml(m.payable_str) + '</td>' +
-      '</tr>' +
-      '<tr>' +
-        '<td><span class="badge badge-evening">Evening</span></td>' +
-        '<td>' + escapeHtml(e.count) + '</td>' +
-        '<td class="quantity-cell"><strong>' + escapeHtml(e.litres_str) + ' L</strong></td>' +
-        '<td>' + escapeHtml(e.share_pct) + '%</td>' +
-        '<td class="amount-cell">' + escapeHtml(e.payable_str) + '</td>' +
-      '</tr>' +
-      '<tr class="report-totals-row">' +
-        '<td><strong>Total</strong></td>' +
-        '<td><strong>' + escapeHtml(t.count) + '</strong></td>' +
-        '<td class="quantity-cell"><strong>' + escapeHtml(t.litres_str) + ' L</strong></td>' +
-        '<td><strong>' + escapeHtml(t.share_pct) + '%</strong></td>' +
-        '<td class="amount-cell"><strong>' + escapeHtml(t.payable_str) + '</strong></td>' +
-      '</tr>';
-  }
-
   function formatCellHtml(val) {
     var s = String(val == null ? '—' : val);
-    if (s === 'Paid') return '<span class="badge badge-paid">Paid</span>';
-    if (s === 'Partially Paid') return '<span class="badge badge-morning">Partially Paid</span>';
-    if (s === 'Unpaid') return '<span class="badge badge-pending">Unpaid</span>';
-    if (s === 'Morning') return '<span class="badge badge-morning">Morning</span>';
-    if (s === 'Evening') return '<span class="badge badge-evening">Evening</span>';
-    if (s === 'Digital Analyzer') return '<span class="badge badge-morning">Digital Analyzer</span>';
-    if (s === 'Manual Lactometer') return '<span class="badge badge-evening">Manual Lactometer</span>';
+    if (s === 'Cash' || s === 'Bank Transfer' || s === 'Cheque' || s === 'Mobile Payment') {
+      return '<span class="badge badge-paid">' + escapeHtml(s) + '</span>';
+    }
     return escapeHtml(s);
   }
 
@@ -317,12 +319,7 @@
 
   function renderReport(report) {
     if (!report) return;
-    var farmerText = report.farmer
-      ? (report.farmer.full_name + ' (' + report.farmer.farmer_code + ')')
-      : 'All Farmers';
-    var periodLine = report.report_type === 'outstanding_dues'
-      ? ('Cumulative dues up to ' + report.period_end + ' · ' + farmerText)
-      : ('Period: ' + report.period_start + ' to ' + report.period_end + ' · ' + farmerText);
+    var periodLine = 'Period: ' + report.period_start + ' to ' + report.period_end;
 
     if (activeTitleEl) activeTitleEl.textContent = report.report_title || 'Report';
     if (activeSubtitleEl) activeSubtitleEl.textContent = periodLine;
@@ -330,28 +327,25 @@
     if (printMetaEl) printMetaEl.textContent = periodLine;
 
     if (metaNotesEl) {
-      var notesHtml = (report.meta_notes || []).map(function (n) {
+      metaNotesEl.innerHTML = (report.meta_notes || []).map(function (n) {
         return '<div class="report-note-pill">' + escapeHtml(n) + '</div>';
       }).join('');
-      metaNotesEl.innerHTML = notesHtml;
     }
 
     renderSummaryCards(report.summary_cards);
     renderChart(report.chart);
-    renderComparison(report.include_comparison, report.comparison);
     renderSections(report.sections);
     updateExportLinks();
   }
 
   function fetchReport() {
     hideAlert();
-    var start = startDateInput ? startDateInput.value : '';
-    var end   = endDateInput ? endDateInput.value : '';
-    if (!start || !end) {
-      showAlert('Please select both start and end dates.');
+    var range = getActiveDateRange();
+    if (!range.start || !range.end) {
+      showAlert('Please select valid dates for this report.');
       return;
     }
-    if (start > end) {
+    if (range.start > range.end) {
       showAlert('Start date cannot be after end date.');
       return;
     }
@@ -378,60 +372,16 @@
   categoryPills.forEach(function (pill) {
     pill.addEventListener('click', function () {
       var rtype = pill.getAttribute('data-report-type');
-      syncCategorySelection(rtype, true);
+      updateFilterVisibility(rtype);
       fetchReport();
     });
   });
-
-  if (reportTypeSelect) {
-    reportTypeSelect.addEventListener('change', function () {
-      syncCategorySelection(reportTypeSelect.value, true);
-      fetchReport();
-    });
-  }
 
   if (generateBtn) generateBtn.addEventListener('click', fetchReport);
-  if (farmerSelect) farmerSelect.addEventListener('change', fetchReport);
 
-  [startDateInput, endDateInput].forEach(function (inp) {
-    if (!inp) return;
-    inp.addEventListener('change', updateExportLinks);
-  });
-
-  function isoDate(dt) {
-    var y = dt.getFullYear();
-    var m = String(dt.getMonth() + 1).padStart(2, '0');
-    var d = String(dt.getDate()).padStart(2, '0');
-    return y + '-' + m + '-' + d;
-  }
-
-  presetBtns.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var range = btn.getAttribute('data-range');
-      var base = defaultDates.today ? new Date(defaultDates.today + 'T00:00:00') : new Date();
-      var start = defaultDates.today;
-      var end = defaultDates.today;
-
-      if (range === 'today') {
-        start = defaultDates.today;
-        end = defaultDates.today;
-      } else if (range === 'week') {
-        start = defaultDates.week_start || isoDate(new Date(base.getFullYear(), base.getMonth(), base.getDate() - 6));
-        end = defaultDates.today;
-      } else if (range === 'month') {
-        start = defaultDates.month_start || isoDate(new Date(base.getFullYear(), base.getMonth(), 1));
-        end = defaultDates.today;
-      } else if (range === 'prev_month') {
-        var firstPrev = new Date(base.getFullYear(), base.getMonth() - 1, 1);
-        var lastPrev  = new Date(base.getFullYear(), base.getMonth(), 0);
-        start = isoDate(firstPrev);
-        end = isoDate(lastPrev);
-      }
-
-      if (startDateInput) startDateInput.value = start;
-      if (endDateInput) endDateInput.value = end;
-      fetchReport();
-    });
+  [weekInput, monthSelect, yearSelect, startDateInput, endDateInput].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('change', updateExportLinks);
   });
 
   if (printBtn) {
@@ -441,8 +391,7 @@
   }
 
   if (initialReport) {
-    syncCategorySelection(initialReport.report_type || 'daily_collection', false);
+    updateFilterVisibility(initialReport.report_type || 'weekly_collection');
     renderReport(initialReport);
   }
 })();
-

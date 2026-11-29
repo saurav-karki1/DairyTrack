@@ -1574,6 +1574,17 @@ body.sidebar-collapsed .nav-icon     { margin: 0; }
   align-items: end;
 }
 
+.report-filters-simplified {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.report-filters-simplified .report-filter-field {
+  min-width: 180px;
+}
+
 .report-filter-field {
   flex-direction: column;
   align-items: stretch;

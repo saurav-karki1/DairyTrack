@@ -850,19 +850,17 @@ def payment_history_api(request):
 
 
 def _parse_report_params(request):
-    """Parse and validate report query params (report, start, end, farmer_id)."""
+    """Parse and validate report query params (report, start, end) for the 4 approved categories."""
     today = _local_today()
-    report_type = request.GET.get("report", "daily_collection").strip() or "daily_collection"
+    report_type = request.GET.get("report", "weekly_collection").strip() or "weekly_collection"
     if report_type not in corereports.VALID_REPORT_TYPES:
         raise ValueError("Invalid report category selected.")
 
-    # Default dates depend on category when omitted
-    if report_type == "daily_collection":
-        default_start = today.isoformat()
-        default_end = today.isoformat()
-    elif report_type == "weekly_collection":
-        default_start = (today - datetime.timedelta(days=6)).isoformat()
-        default_end = today.isoformat()
+    if report_type == "weekly_collection":
+        # Current week (Monday to Sunday, or 7-day range)
+        week_start = today - datetime.timedelta(days=today.weekday())
+        default_start = week_start.isoformat()
+        default_end = (week_start + datetime.timedelta(days=6)).isoformat()
     else:
         default_start = today.replace(day=1).isoformat()
         default_end = today.isoformat()
@@ -877,15 +875,7 @@ def _parse_report_params(request):
     if start_dt > end_dt:
         raise ValueError("Start date cannot be after end date.")
 
-    farmer_raw = request.GET.get("farmer_id", "").strip()
-    farmer_id = None
-    if farmer_raw:
-        try:
-            farmer_id = int(farmer_raw)
-        except ValueError as exc:
-            raise ValueError("Invalid farmer ID.") from exc
-
-    return report_type, start_dt.isoformat(), end_dt.isoformat(), farmer_id
+    return report_type, start_dt.isoformat(), end_dt.isoformat()
 
 
 @login_required(login_url="login")
@@ -895,18 +885,19 @@ def reports_view(request):
         return redirect("login")
 
     today = _local_today()
-    farmers = _serialize_rows(coredb.list_farmers(coop_id))
+    iso_year, iso_week, _ = today.isocalendar()
+    week_start = today - datetime.timedelta(days=today.weekday())
+    week_end = week_start + datetime.timedelta(days=6)
     categories = [{"code": code, "label": label} for code, label in corereports.REPORT_CATEGORIES]
 
     try:
-        report_type, start_str, end_str, farmer_id = _parse_report_params(request)
+        report_type, start_str, end_str = _parse_report_params(request)
     except ValueError:
-        report_type = "daily_collection"
-        start_str = today.isoformat()
-        end_str = today.isoformat()
-        farmer_id = None
+        report_type = "weekly_collection"
+        start_str = week_start.isoformat()
+        end_str = week_end.isoformat()
 
-    initial_report = corereports.build_report(coop_id, report_type, start_str, end_str, farmer_id)
+    initial_report = corereports.build_report(coop_id, report_type, start_str, end_str)
 
     return render(request, "dashboard/reports.html", {
         "page_title": "Reports & Analytics",
@@ -914,9 +905,13 @@ def reports_view(request):
         "admin": admin,
         "cooperative_name": admin["cooperative_name"],
         "today_date": today.isoformat(),
-        "week_start": (today - datetime.timedelta(days=6)).isoformat(),
+        "default_iso_week": f"{iso_year}-W{iso_week:02d}",
+        "current_year": today.year,
+        "current_month": today.month,
+        "year_options": list(range(today.year - 5, today.year + 1)),
+        "week_start": week_start.isoformat(),
+        "week_end": week_end.isoformat(),
         "month_start": today.replace(day=1).isoformat(),
-        "farmers": farmers,
         "categories": categories,
         "initial_report_json": initial_report,
     })
@@ -930,8 +925,8 @@ def reports_data_api(request):
         return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
 
     try:
-        report_type, start_str, end_str, farmer_id = _parse_report_params(request)
-        report = corereports.build_report(coop_id, report_type, start_str, end_str, farmer_id)
+        report_type, start_str, end_str = _parse_report_params(request)
+        report = corereports.build_report(coop_id, report_type, start_str, end_str)
         return JsonResponse({"ok": True, "report": report})
     except ValueError as exc:
         return JsonResponse({"ok": False, "error": str(exc)}, status=400)
@@ -945,8 +940,8 @@ def reports_export_csv(request):
         return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
 
     try:
-        report_type, start_str, end_str, farmer_id = _parse_report_params(request)
-        report = corereports.build_report(coop_id, report_type, start_str, end_str, farmer_id)
+        report_type, start_str, end_str = _parse_report_params(request)
+        report = corereports.build_report(coop_id, report_type, start_str, end_str)
     except ValueError as exc:
         return HttpResponse(str(exc), status=400, content_type="text/plain")
 
@@ -958,13 +953,9 @@ def reports_export_csv(request):
     writer.writerow(["Cooperative", admin["cooperative_name"]])
     writer.writerow(["Report", report["report_title"]])
     writer.writerow(["Period", f"{report['period_start']} to {report['period_end']}"])
-    if report.get("farmer"):
-        f = report["farmer"]
-        writer.writerow(["Farmer", f"{f['full_name']} ({f['farmer_code']})"])
     writer.writerow(["Generated At", timezone.localtime().strftime("%Y-%m-%d %H:%M NPT")])
     writer.writerow([])
 
-    # Summary KPIs
     if report.get("summary_cards"):
         writer.writerow(["SUMMARY"])
         for c in report["summary_cards"]:
@@ -972,17 +963,6 @@ def reports_export_csv(request):
             writer.writerow([c["label"], val])
         writer.writerow([])
 
-    # Morning vs Evening Comparison
-    if report.get("include_comparison") and report.get("comparison"):
-        comp = report["comparison"]
-        writer.writerow(["MORNING VS EVENING COMPARISON"])
-        writer.writerow(["Session", "Collections", "Total Litres (L)", "Volume Share (%)", "Total Payable (NPR)"])
-        writer.writerow(["Morning", comp["morning"]["count"], comp["morning"]["litres_str"], comp["morning"]["share_pct"], comp["morning"]["payable_str"]])
-        writer.writerow(["Evening", comp["evening"]["count"], comp["evening"]["litres_str"], comp["evening"]["share_pct"], comp["evening"]["payable_str"]])
-        writer.writerow(["Total", comp["total"]["count"], comp["total"]["litres_str"], comp["total"]["share_pct"], comp["total"]["payable_str"]])
-        writer.writerow([])
-
-    # Report Sections
     for sec in report.get("sections") or []:
         writer.writerow([sec["title"].upper()])
         writer.writerow(sec["columns"])
@@ -1006,8 +986,8 @@ def reports_export_pdf(request):
         return JsonResponse({"ok": False, "error": "Unauthorized"}, status=401)
 
     try:
-        report_type, start_str, end_str, farmer_id = _parse_report_params(request)
-        report = corereports.build_report(coop_id, report_type, start_str, end_str, farmer_id)
+        report_type, start_str, end_str = _parse_report_params(request)
+        report = corereports.build_report(coop_id, report_type, start_str, end_str)
     except ValueError as exc:
         return HttpResponse(str(exc), status=400, content_type="text/plain")
 
@@ -1016,3 +996,23 @@ def reports_export_pdf(request):
     resp = HttpResponse(pdf_bytes, content_type="application/pdf")
     resp["Content-Disposition"] = f'attachment; filename="{filename}"'
     return resp
+
+
+@login_required(login_url="login")
+def profile_view(request):
+    admin, coop_id = _require_admin(request)
+    if not admin:
+        return redirect("login")
+
+    profile = coredb.get_administrator_profile(request.user.id)
+    if not profile:
+        return redirect("login")
+
+    return render(request, "dashboard/profile.html", {
+        "page_title": "My Profile",
+        "active_nav": "profile",
+        "admin": admin,
+        "cooperative_name": admin["cooperative_name"],
+        "profile": profile,
+        "auth_user": request.user,
+    })

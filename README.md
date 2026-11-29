@@ -34,7 +34,7 @@ Village-level dairy cooperatives manage daily milk collection, farmer accounts, 
 4. **Quality Testing Management** — `/fat-snf-test/` manually initiated quality testing supporting Digital Analyzer (`DIRECT_SNF`) and Manual Lactometer (`LACTO_CALC`) with historical retention and calculated Rate/L preview.
 5. **Milk Pricing & Rate Management** — `/rates/set/` active Fat and SNF unit rate configuration preserving historical rate snapshots.
 6. **Payment Management** — `/payments-dues/` flexible payment periods (Daily, Weekly, Fortnightly, Monthly, Custom Range), FIFO auto-allocation, full/partial/multiple settlements, non-deletable payment audit history, and Asia/Kathmandu future-date prevention.
-7. **Dashboard & Reports** — `/dashboard/` live metrics & 7-day charts, plus `/reports/` Reports & Analytics across all 9 report categories, Morning vs Evening comparisons, Chart.js graphs, Print layout, CSV export, and PDF export.
+7. **Dashboard & Reports** — `/dashboard/` live metrics & 7-day charts, `/profile/` Administrator & Cooperative profile page, plus `/reports/` Reports & Analytics with 4 core categories (Weekly Collection, Monthly Collection, Custom Date Range Collection, Payment Summary), Chart.js graphs, Print layout, CSV export, and PDF export.
 
 ## Current Development Status
 

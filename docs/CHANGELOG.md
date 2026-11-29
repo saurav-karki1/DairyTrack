@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.1] - 2026-11-29 (Simplified Reports, My Profile Page & Favicon)
+
+### Changed
+- **Simplified Reports & Analytics (`/reports/`):** Streamlined `core/reports.py`, `core/pdf_export.py`, `dashboard/views.py`, `templates/dashboard/reports.html`, and `static/js/reports.js` to **4 approved report categories**:
+  1. **Weekly Collection Report** (week selector, date-wise Morning/Evening breakdown, totals)
+  2. **Monthly Collection Report** (month/year selectors, daily breakdown, farmer-wise totals, daily trend chart)
+  3. **Custom Date Range Report** (historical start/end dates, farmer summary, date-wise details)
+  4. **Payment Summary Report** (payment date range, payments received, period payable, cumulative outstanding including previous unpaid collections, transaction history, payment methods breakdown)
+- **Removed** unused report categories (`daily_collection`, `farmer_collection`, `farmer_payment`, `outstanding_dues`, `quality_analysis`) and separate Morning vs Evening Comparison card.
+
+### Added
+- **Administrator Profile Page (`/profile/`):** Added `get_administrator_profile()` in `core/db.py`, `profile_view()` in `dashboard/views.py`, `templates/dashboard/profile.html`, and linked top-right `My Profile` menu item in `templates/base_app.html` to display registered administrator and cooperative details.
+- **Browser Favicon:** Added `static/img/favicon.svg` and linked it in both `templates/accounts/base_auth.html` and `templates/base_app.html`.
+
 ## [0.10.0] - 2026-11-29 (Date Validation & Reports & Analytics Module)
 
 ### Added

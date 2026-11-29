@@ -1,0 +1,98 @@
+{% extends "base_app.html" %}
+{% load static %}
+
+{% block page_title %}My Profile{% endblock %}
+
+{% block content %}
+<div class="collection-wrapper">
+
+  <!-- ===== PAGE HEADER ===== -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-heading">My Profile</h1>
+      <p class="page-subheading">Administrator account and registered dairy cooperative details.</p>
+    </div>
+    <div class="collection-header-actions">
+      <a href="{% url 'dashboard' %}" class="btn-secondary-app">
+        <span>Back to Dashboard</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ===== PROFILE CARDS ===== -->
+  <section class="tables-row profile-cards-grid" aria-label="Administrator and cooperative information">
+
+    <!-- Administrator Details -->
+    <div class="table-card">
+      <div class="table-card-header">
+        <div>
+          <h2 class="table-title">Administrator Details</h2>
+          <span class="toolbar-meta">Account credentials used at registration</span>
+        </div>
+        <span class="badge {% if profile.is_active %}badge-paid{% else %}badge-pending{% endif %}">
+          {% if profile.is_active %}Active{% else %}Inactive{% endif %}
+        </span>
+      </div>
+      <div class="modal-body">
+        <dl class="detail-list">
+          <div class="detail-row">
+            <dt>Full Name</dt>
+            <dd>{{ profile.full_name }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Username</dt>
+            <dd><span class="id-badge">{{ auth_user.username }}</span></dd>
+          </div>
+          <div class="detail-row">
+            <dt>Role</dt>
+            <dd>Cooperative Administrator</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Last Login</dt>
+            <dd>{% if auth_user.last_login %}{{ auth_user.last_login|date:"Y-m-d H:i" }}{% else %}—{% endif %}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Joined On</dt>
+            <dd>{{ auth_user.date_joined|date:"Y-m-d H:i" }}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+
+    <!-- Organization / Cooperative Details -->
+    <div class="table-card">
+      <div class="table-card-header">
+        <div>
+          <h2 class="table-title">Organization Details</h2>
+          <span class="toolbar-meta">Registered dairy / collection center</span>
+        </div>
+        <span class="badge {% if profile.cooperative_status == 'active' %}badge-paid{% else %}badge-pending{% endif %}">
+          {{ profile.cooperative_status|title }}
+        </span>
+      </div>
+      <div class="modal-body">
+        <dl class="detail-list">
+          <div class="detail-row">
+            <dt>Dairy Name</dt>
+            <dd>{{ profile.cooperative_name }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Contact Number</dt>
+            <dd>{{ profile.contact_number }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Address</dt>
+            <dd>{{ profile.cooperative_address }}</dd>
+          </div>
+          <div class="detail-row">
+            <dt>Registered On</dt>
+            <dd>{{ profile.cooperative_created_at|date:"Y-m-d H:i" }}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+
+  </section>
+
+</div>
+{% endblock %}

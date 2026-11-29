@@ -434,38 +434,41 @@ class ReportsAnalyticsTests(DairyTrackTestCase):
         self.client = Client(HTTP_HOST="127.0.0.1")
         self.client.force_login(self.user_a)
 
-    def test_reports_page_renders_and_all_nine_categories_succeed(self):
+    def test_exactly_four_report_categories_accessible(self):
         page_resp = self.client.get("/reports/")
         self.assertEqual(page_resp.status_code, 200)
         html = page_resp.content.decode("utf-8")
+
         for label in [
-            "Daily Milk Collection Report",
             "Weekly Collection Report",
             "Monthly Collection Report",
             "Custom Date Range Report",
-            "Farmer-wise Collection Statement",
-            "Farmer-wise Payment Statement",
             "Payment Summary Report",
-            "Outstanding Dues Report",
-            "Fat &amp; SNF Quality Analysis",
         ]:
             self.assertIn(label, html)
+
+        # Removed categories must NOT appear anywhere in the Reports UI
+        for removed in [
+            "Daily Milk Collection Report",
+            "Farmer-wise Collection Statement",
+            "Farmer-wise Payment Statement",
+            "Outstanding Dues Report",
+            "Quality Analysis",
+            "Morning vs Evening Comparison",
+        ]:
+            self.assertNotIn(removed, html)
+
         self.assertIn("Export CSV", html)
         self.assertIn("Export PDF", html)
         self.assertIn("Print", html)
 
-        categories = [
-            "daily_collection",
+        approved = [
             "weekly_collection",
             "monthly_collection",
             "custom_collection",
-            "farmer_collection",
-            "farmer_payment",
             "payment_summary",
-            "outstanding_dues",
-            "quality_analysis",
         ]
-        for cat in categories:
+        for cat in approved:
             resp = self.client.get(
                 f"/reports/data/?report={cat}&start=2026-08-01&end={self.nov_d2}"
             )
@@ -475,100 +478,102 @@ class ReportsAnalyticsTests(DairyTrackTestCase):
             self.assertEqual(data["report"]["report_type"], cat)
             self.assertTrue(len(data["report"]["sections"]) >= 1)
 
-    def test_historical_snapshot_and_morning_evening_comparison(self):
-        # Verify August custom range preserves old snapshot (4.00% Fat, 8.00% SNF, 66.00 Rate/L, 660.00 Total)
+        # Removed categories must be rejected by API
+        for removed_code in [
+            "daily_collection",
+            "farmer_collection",
+            "farmer_payment",
+            "outstanding_dues",
+            "quality_analysis",
+        ]:
+            bad_resp = self.client.get(
+                f"/reports/data/?report={removed_code}&start=2026-08-01&end={self.nov_d2}"
+            )
+            self.assertEqual(bad_resp.status_code, 400)
+            self.assertFalse(bad_resp.json()["ok"])
+
+    def test_weekly_monthly_and_custom_calculations_and_snapshots(self):
+        # Weekly report covering [nov_d1 .. nov_d2] -> Sita (20L, 2280) + Hari (15L, 1506.90) + Gita (5L, 500)
+        # Total = 40.00 L, NPR 4286.90, 3 entries, Morning 15.00L / Evening 25.00L
+        w_resp = self.client.get(
+            f"/reports/data/?report=weekly_collection&start={self.nov_d1}&end={self.nov_d2}"
+        )
+        self.assertEqual(w_resp.status_code, 200)
+        w_rep = w_resp.json()["report"]
+        w_cards = {c["label"]: c["value"] for c in w_rep["summary_cards"]}
+        self.assertEqual(w_cards["Total Milk Collected"], "40.00")
+        self.assertEqual(w_cards["Total Payable Amount"], "4286.90")
+        self.assertEqual(w_cards["Collection Entries"], "3")
+        self.assertEqual(w_cards["Morning / Evening (L)"], "15.00 / 25.00")
+
+        # Historical August custom range preserves old snapshot (4.00% Fat, 8.00% SNF, 10L = 660.00)
+        c_resp = self.client.get(
+            "/reports/data/?report=custom_collection&start=2026-08-01&end=2026-08-31"
+        )
+        self.assertEqual(c_resp.status_code, 200)
+        c_rep = c_resp.json()["report"]
+        c_cards = {c["label"]: c["value"] for c in c_rep["summary_cards"]}
+        self.assertEqual(c_cards["Total Quantity"], "10.00")
+        self.assertEqual(c_cards["Total Payable"], "660.00")
+        self.assertEqual(c_cards["Collection Entries"], "1")
+        self.assertEqual(c_cards["Weighted Avg Rate/L"], "66.00")
+
+        # Monthly report for current month
+        m_start = self.today.replace(day=1).isoformat()
+        m_resp = self.client.get(
+            f"/reports/data/?report=monthly_collection&start={m_start}&end={self.nov_d2}"
+        )
+        self.assertEqual(m_resp.status_code, 200)
+        m_rep = m_resp.json()["report"]
+        self.assertEqual(len(m_rep["sections"]), 2)  # Daily breakdown + Farmer-wise totals
+
+    def test_payment_summary_includes_previous_unpaid_collections(self):
+        # Create an unpaid collection in July before nov_d1 to verify previous unpaid inclusion
+        # 5L * 66.00 = 330.00 unpaid
+        coredb.create_collection(
+            self.coop_a, self.f1_id, "2026-07-15", "Morning", Decimal("5.00"),
+            self.t1_id, "DIRECT_SNF", Decimal("4.00"), Decimal("8.00"), None,
+            self.rate1_id, Decimal("7.50"), Decimal("4.50"), Decimal("66.00"), Decimal("330.00"), self.admin_a
+        )
+        # Note: Sita's nov_d2 payment (1000.00) had period_start=2026-08-01 so July (330.00) remains unpaid!
+        # Period [nov_d1 .. nov_d2]:
+        #   Payments received in period = 1000.00 + 500.00 = 1500.00 (2 txns)
+        #   Period payable (nov_d1..nov_d2) = 2280.00 + 1506.90 + 500.00 = 4286.90
+        #   Cumulative Outstanding up to nov_d2:
+        #     Total collections (July 330 + Aug 660 + nov_d1 2280 + Hari 1506.90 + Gita 500) = 5276.90
+        #     Total payments (Aug 300 + nov_d2 1000 + Gita 500) = 1800.00
+        #     Outstanding = 5276.90 - 1800.00 = 3476.90 (includes July 330.00!)
         resp = self.client.get(
-            f"/reports/data/?report=custom_collection&start=2026-08-01&end=2026-08-31&farmer_id={self.f1_id}"
+            f"/reports/data/?report=payment_summary&start={self.nov_d1}&end={self.nov_d2}"
         )
         self.assertEqual(resp.status_code, 200)
         rep = resp.json()["report"]
-        entries_sec = [s for s in rep["sections"] if s["id"] == "collection_entries"][0]
-        self.assertEqual(len(entries_sec["rows"]), 1)
-        row = entries_sec["rows"][0]
-        self.assertEqual(row[4], "10.00")
-        self.assertEqual(row[5], "4.00%")
-        self.assertEqual(row[6], "8.00%")
-        self.assertEqual(row[7], "66.00")
-        self.assertEqual(row[8], "660.00")
+        cards = {c["label"]: c["value"] for c in rep["summary_cards"]}
+        self.assertEqual(cards["Payments Received (Period)"], "1500.00")
+        self.assertEqual(cards["Total Payable (Period)"], "4286.90")
+        self.assertEqual(cards["Total Outstanding Balance"], "3476.90")
+        self.assertEqual(cards["Payment Transactions"], "2")
 
-        # Morning vs Evening across all dates:
-        # Morning: Sita Aug (10L, 660) + Hari today (15L, 1506.90) = 25.00 L, 2 entries, NPR 2166.90
-        # Evening: Sita nov_d1 (20L, 2280) + Gita today (5L, 500) = 25.00 L, 2 entries, NPR 2780.00
-        resp_all = self.client.get(
-            f"/reports/data/?report=custom_collection&start=2026-08-01&end={self.nov_d2}"
-        )
-        comp = resp_all.json()["report"]["comparison"]
-        self.assertEqual(comp["morning"]["count"], 2)
-        self.assertEqual(comp["morning"]["litres_str"], "25.00")
-        self.assertEqual(comp["morning"]["payable_str"], "2166.90")
-        self.assertEqual(comp["evening"]["count"], 2)
-        self.assertEqual(comp["evening"]["litres_str"], "25.00")
-        self.assertEqual(comp["evening"]["payable_str"], "2780.00")
-        self.assertEqual(comp["total"]["litres_str"], "50.00")
-        self.assertEqual(comp["total"]["payable_str"], "4946.90")
-
-    def test_payment_statement_and_outstanding_dues_accuracy(self):
-        # Sita's payment statement for [nov_d1 .. nov_d2]:
-        # Opening before nov_d1: Aug collection (660.00) - Aug payment (300.00) = 360.00
-        # Current earnings [nov_d1..nov_d2]: 2280.00
-        # Payments received in [nov_d1..nov_d2]: 1000.00
-        # Remaining outstanding across all collections <= nov_d2: 660 + 2280 - (300 + 1000) = 1640.00
-        resp = self.client.get(
-            f"/reports/data/?report=farmer_payment&start={self.nov_d1}&end={self.nov_d2}&farmer_id={self.f1_id}"
-        )
-        self.assertEqual(resp.status_code, 200)
-        rep = resp.json()["report"]
-        ledger = [s for s in rep["sections"] if s["id"] == "farmer_payment_ledger"][0]
-        self.assertEqual(len(ledger["rows"]), 1)
-        r = ledger["rows"][0]
-        self.assertEqual(r[2], "360.00")   # Opening balance
-        self.assertEqual(r[3], "0.00")     # Prev unpaid after Aug was settled by nov_d2 combined payment
-        self.assertEqual(r[4], "2280.00")  # Period earnings
-        self.assertEqual(r[5], "1000.00")  # Payments received
-        self.assertEqual(r[6], "1640.00")  # Remaining outstanding
-
-        # Outstanding dues report: Paid (Gita 0 due), Partially Paid (Sita 1640 due), Unpaid (Hari 1506.90 due)
-        dues_resp = self.client.get(
-            f"/reports/data/?report=outstanding_dues&start=2026-08-01&end={self.nov_d2}"
-        )
-        dues_sec = dues_resp.json()["report"]["sections"][0]
-        by_name = {row[1]: row for row in dues_sec["rows"]}
-        self.assertEqual(by_name["Sita Maya"][6], "1640.00")
-        self.assertEqual(by_name["Sita Maya"][7], "Partially Paid")
-        self.assertEqual(by_name["Sita Maya"][3], self.nov_d1)  # Oldest unpaid is nov_d1 since Aug is paid!
-        self.assertEqual(by_name["Hari Prasad"][6], "1506.90")
-        self.assertEqual(by_name["Hari Prasad"][7], "Unpaid")
-        self.assertEqual(by_name["Hari Prasad"][3], self.nov_d2)
-        self.assertEqual(by_name["Gita Devi"][6], "0.00")
-        self.assertEqual(by_name["Gita Devi"][7], "Paid")
+        # Verify transaction history and method breakdown sections
+        sec_ids = [s["id"] for s in rep["sections"]]
+        self.assertIn("payment_transaction_history", sec_ids)
+        self.assertIn("payment_method_breakdown", sec_ids)
 
     def test_cooperative_isolation_enforced(self):
         # Coop A reports must never include Coop B's Secret Farmer B or 4500.00
         resp = self.client.get(
-            f"/reports/data/?report=outstanding_dues&start=2026-08-01&end={self.nov_d2}"
+            f"/reports/data/?report=custom_collection&start=2026-08-01&end={self.nov_d2}"
         )
         payload_text = json.dumps(resp.json())
         self.assertNotIn("Secret Farmer B", payload_text)
         self.assertNotIn("4500.00", payload_text)
 
-        # Passing Coop B's farmer_id must be rejected with 400
-        bad_resp = self.client.get(
-            f"/reports/data/?report=farmer_collection&start=2026-08-01&end={self.nov_d2}&farmer_id={self.fb_id}"
-        )
-        self.assertEqual(bad_resp.status_code, 400)
-        self.assertFalse(bad_resp.json()["ok"])
-
-    def test_csv_and_pdf_exports_for_all_categories(self):
+    def test_csv_and_pdf_exports_for_four_categories(self):
         for cat in [
-            "daily_collection",
             "weekly_collection",
             "monthly_collection",
             "custom_collection",
-            "farmer_collection",
-            "farmer_payment",
             "payment_summary",
-            "outstanding_dues",
-            "quality_analysis",
         ]:
             csv_resp = self.client.get(
                 f"/reports/export/csv/?report={cat}&start=2026-08-01&end={self.nov_d2}"
@@ -587,5 +592,40 @@ class ReportsAnalyticsTests(DairyTrackTestCase):
             self.assertEqual(pdf_resp["Content-Type"], "application/pdf")
             self.assertTrue(pdf_resp.content.startswith(b"%PDF-1.4"))
             self.assertTrue(pdf_resp.content.rstrip().endswith(b"%%EOF"))
+
+
+class ProfileAndBrandingTests(DairyTrackTestCase):
+    """Verify My Profile page, login/register logo & favicon, and sidebar logo."""
+
+    def setUp(self):
+        super().setUp()
+        self.user, self.coop_id, self.admin_id = self._create_coop_admin(
+            "profile_admin", "Himalayan Dairy Coop"
+        )
+        self.client = Client(HTTP_HOST="127.0.0.1")
+
+    def test_login_register_logos_and_favicon(self):
+        login_html = self.client.get("/login/").content.decode("utf-8")
+        reg_html = self.client.get("/register/").content.decode("utf-8")
+        self.assertIn("brand-icon", login_html)
+        self.assertIn("favicon.svg", login_html)
+        self.assertIn("brand-icon", reg_html)
+        self.assertIn("favicon.svg", reg_html)
+
+    def test_profile_page_and_sidebar_logo(self):
+        self.client.force_login(self.user)
+        dash_html = self.client.get("/dashboard/").content.decode("utf-8")
+        self.assertIn("sidebar-logo", dash_html)
+        self.assertIn("favicon.svg", dash_html)
+        self.assertIn('href="/profile/"', dash_html)
+
+        prof_resp = self.client.get("/profile/")
+        self.assertEqual(prof_resp.status_code, 200)
+        prof_html = prof_resp.content.decode("utf-8")
+        self.assertIn("profile_admin", prof_html)
+        self.assertIn("profile_admin Admin", prof_html)
+        self.assertIn("Himalayan Dairy Coop", prof_html)
+        self.assertIn("9800000000", prof_html)
+        self.assertIn("Kavre, Nepal", prof_html)
 
 

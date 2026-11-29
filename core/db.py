@@ -84,6 +84,31 @@ def get_admin_by_auth_user(auth_user_id):
         return _fetchone_dict(cur)
 
 
+def get_administrator_profile(auth_user_id):
+    """Return full administrator and cooperative registration details for My Profile."""
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                a.id AS admin_id,
+                a.full_name,
+                a.is_active,
+                a.created_at AS admin_created_at,
+                c.id AS cooperative_id,
+                c.name AS cooperative_name,
+                c.contact_number,
+                c.address AS cooperative_address,
+                c.status AS cooperative_status,
+                c.created_at AS cooperative_created_at
+            FROM administrator_accounts a
+            JOIN cooperatives c ON c.id = a.cooperative_id
+            WHERE a.auth_user_id = %s AND a.is_active = 1
+            """,
+            [auth_user_id],
+        )
+        return _fetchone_dict(cur)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Farmers
 # ─────────────────────────────────────────────────────────────────────────────

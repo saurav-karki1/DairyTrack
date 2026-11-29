@@ -87,10 +87,8 @@ Status Legend: `[x]` Completed | `[ ]` Pending
 ---
 
 ## Stage 6: Dashboard & Reporting *(Completed)*
-- [x] Implement tenant-isolated Administrator Dashboard
-- [x] Implement Collection Reports (daily, weekly, monthly, farmer-wise, custom date range, Morning vs Evening comparison)
-- [x] Implement Quality Testing Reports (Fat & SNF quality analysis & trends)
-- [x] Implement Farmer Payment Statements, Outstanding Balance Reports, and Payment Summaries
+- [x] Implement tenant-isolated Administrator Dashboard and My Profile page (`/profile/`)
+- [x] Implement 4 Core Reports (Weekly Collection, Monthly Collection, Custom Date Range Collection, Payment Summary)
 - [x] Add browser print styling, CSV export, and PDF export support
 
 ---

@@ -74,9 +74,6 @@ class _PdfBuilder:
             self._text(_MARGIN_L + 12, self.y - 34, self.report.get("report_title", "Report"), size=10, bold=False, color=(0.86, 0.99, 0.90))
 
             period_lbl = f"Period: {self.report.get('period_start')} to {self.report.get('period_end')}"
-            farmer = self.report.get("farmer")
-            if farmer:
-                period_lbl += f" | Farmer: {farmer['full_name']} ({farmer['farmer_code']})"
             gen_lbl = f"Generated: {timezone.localtime().strftime('%Y-%m-%d %H:%M NPT')}"
 
             self._text(_PAGE_W - _MARGIN_R - 230, self.y - 18, period_lbl, size=8.5, bold=True, color=(1, 1, 1))
@@ -279,21 +276,6 @@ def generate_report_pdf(coop_name: str, report: dict) -> bytes:
     builder = _PdfBuilder(coop_name, report)
     builder.draw_summary_cards()
     builder.draw_notes()
-
-    if report.get("include_comparison") and report.get("comparison"):
-        comp = report["comparison"]
-        comp_rows = [
-            ["Morning", str(comp["morning"]["count"]), comp["morning"]["litres_str"], f"{comp['morning']['share_pct']}%", comp["morning"]["payable_str"]],
-            ["Evening", str(comp["evening"]["count"]), comp["evening"]["litres_str"], f"{comp['evening']['share_pct']}%", comp["evening"]["payable_str"]],
-        ]
-        comp_tot = ["Total", str(comp["total"]["count"]), comp["total"]["litres_str"], f"{comp['total']['share_pct']}%", comp["total"]["payable_str"]]
-        builder.draw_table(
-            "Morning vs Evening Comparison",
-            "Session breakdown of collection entries, total litres, share, and payable NPR",
-            ["Session", "Collections", "Total Litres (L)", "Volume Share", "Total Payable (NPR)"],
-            comp_rows,
-            totals_row=comp_tot,
-        )
 
     for sec in report.get("sections") or []:
         builder.draw_table(

@@ -42,4 +42,7 @@ urlpatterns = [
     path("reports/data/",       views.reports_data_api,   name="reports_data_api"),
     path("reports/export/csv/", views.reports_export_csv, name="reports_export_csv"),
     path("reports/export/pdf/", views.reports_export_pdf, name="reports_export_pdf"),
+
+    # Administrator Profile
+    path("profile/",            views.profile_view,       name="profile"),
 ]
