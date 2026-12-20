@@ -1,0 +1,16 @@
+# Railway deployment for the DairyTrack demo.
+# Add a MySQL service to the same Railway project, then reference its
+# variables from the web service (see RAILWAY_DEPLOY.md).
+
+[build]
+builder = "RAILPACK"
+
+[deploy]
+# Create Django framework tables, then the 9 DairyTrack business tables.
+# Both steps are idempotent, so redeploys are safe.
+preDeployCommand = ["python manage.py migrate --noinput", "python sql/create_tables.py"]
+startCommand = "python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120"
+healthcheckPath = "/login/"
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

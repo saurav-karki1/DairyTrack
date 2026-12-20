@@ -36,14 +36,14 @@ def _load_env_file(env_path):
 
 _load_env_file(os.path.join(os.path.dirname(__file__), '..', '.env'))
 
-import MySQLdb
+import pymysql as MySQLdb
 
-db_name = os.environ.get('DB_NAME', 'dairytrack_db')
+db_name = os.environ.get('DB_NAME') or os.environ.get('MYSQLDATABASE', 'dairytrack_db')
 connect_kwargs = {
-    'host': os.environ.get('DB_HOST', '127.0.0.1'),
-    'port': int(os.environ.get('DB_PORT', '3306')),
-    'user': os.environ.get('DB_USER', 'root'),
-    'passwd': os.environ.get('DB_PASSWORD', ''),
+    'host': os.environ.get('DB_HOST') or os.environ.get('MYSQLHOST', '127.0.0.1'),
+    'port': int(os.environ.get('DB_PORT') or os.environ.get('MYSQLPORT', '3306')),
+    'user': os.environ.get('DB_USER') or os.environ.get('MYSQLUSER', 'root'),
+    'passwd': os.environ.get('DB_PASSWORD') or os.environ.get('MYSQLPASSWORD', ''),
     'db': db_name,
     'charset': 'utf8mb4',
 }
