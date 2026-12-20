@@ -6,9 +6,10 @@
 builder = "RAILPACK"
 
 [deploy]
-# Create Django framework tables, then the 9 DairyTrack business tables.
-# Both steps are idempotent, so redeploys are safe.
-preDeployCommand = ["python manage.py migrate --noinput", "python sql/create_tables.py"]
+# Create Django framework tables, then the 9 DairyTrack business tables,
+# then (only if SEED_DEMO_DATA=true) seed a demo cooperative with data.
+# All steps are idempotent, so redeploys are safe.
+preDeployCommand = ["python manage.py migrate --noinput", "python sql/create_tables.py", "python sql/seed_demo.py"]
 startCommand = "python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120"
 healthcheckPath = "/login/"
 healthcheckTimeout = 300
