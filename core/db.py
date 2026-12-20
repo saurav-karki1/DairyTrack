@@ -18,9 +18,8 @@ from core.calculations import allocate_payment_fifo
 
 
 _TRANSIENT_DB_ERR_CODES = {
-    1205,  # MySQL / TiDB lock wait timeout
-    1213,  # MySQL / TiDB deadlock
-    9007,  # TiDB write conflict
+    1205,  # MySQL lock wait timeout
+    1213,  # MySQL deadlock
 }
 
 
@@ -69,16 +68,18 @@ def _fetchone_dict(cursor):
 # Authentication Users (auth_user — Raw Parameterised SQL)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def auth_user_exists(username):
+def auth_user_exists(identifier):
+    cleaned = identifier.strip().lower()
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT 1 FROM auth_user WHERE username = %s LIMIT 1",
-            [username],
+            "SELECT 1 FROM auth_user WHERE LOWER(email) = %s OR LOWER(username) = %s LIMIT 1",
+            [cleaned, cleaned],
         )
         return cur.fetchone() is not None
 
 
-def create_auth_user(username, password_hash, first_name):
+def create_auth_user(email, password_hash, first_name):
+    normalized_email = email.strip().lower()
     now = timezone.now()
     with connection.cursor() as cur:
         cur.execute(
@@ -86,24 +87,25 @@ def create_auth_user(username, password_hash, first_name):
             INSERT INTO auth_user
                 (password, last_login, is_superuser, username, first_name,
                  last_name, email, is_staff, is_active, date_joined)
-            VALUES (%s, NULL, 0, %s, %s, '', '', 0, 1, %s)
+            VALUES (%s, NULL, 0, %s, %s, '', %s, 0, 1, %s)
             """,
-            [password_hash, username, first_name, now],
+            [password_hash, normalized_email, first_name, normalized_email, now],
         )
         return cur.lastrowid
 
 
-def get_auth_user_by_username(username):
+def get_auth_user_by_username(identifier):
+    cleaned = identifier.strip().lower()
     with connection.cursor() as cur:
         cur.execute(
             """
             SELECT id, password, last_login, is_superuser, username,
                    first_name, last_name, email, is_staff, is_active, date_joined
             FROM auth_user
-            WHERE username = %s
+            WHERE LOWER(email) = %s OR LOWER(username) = %s
             LIMIT 1
             """,
-            [username],
+            [cleaned, cleaned],
         )
         return _fetchone_dict(cur)
 
@@ -129,6 +131,54 @@ def update_auth_user_last_login(user_id):
             "UPDATE auth_user SET last_login = %s WHERE id = %s",
             [timezone.now(), user_id],
         )
+
+
+def create_password_reset_token(auth_user_id, token_hash, expires_at):
+    now = timezone.now()
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute(
+                "UPDATE password_reset_tokens SET used_at = %s WHERE auth_user_id = %s AND used_at IS NULL",
+                [now, auth_user_id],
+            )
+            cur.execute(
+                """
+                INSERT INTO password_reset_tokens (auth_user_id, token_hash, expires_at, created_at)
+                VALUES (%s, %s, %s, %s)
+                """,
+                [auth_user_id, token_hash, expires_at, now],
+            )
+            return cur.lastrowid
+
+
+def get_valid_password_reset_token(token_hash):
+    now = timezone.now()
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, auth_user_id, expires_at, used_at
+            FROM password_reset_tokens
+            WHERE token_hash = %s AND used_at IS NULL AND expires_at > %s
+            LIMIT 1
+            """,
+            [token_hash, now],
+        )
+        return _fetchone_dict(cur)
+
+
+def complete_password_reset(token_id, auth_user_id, new_password_hash):
+    now = timezone.now()
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute(
+                "UPDATE auth_user SET password = %s WHERE id = %s",
+                [new_password_hash, auth_user_id],
+            )
+            cur.execute(
+                "UPDATE password_reset_tokens SET used_at = %s WHERE auth_user_id = %s AND used_at IS NULL",
+                [now, auth_user_id],
+            )
+            return cur.rowcount
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -766,7 +816,7 @@ def record_farmer_payment(
                         alloc_dec = Decimal(str(alloc_amount)).quantize(
                             Decimal("0.01"), rounding=ROUND_HALF_UP
                         )
-                        # Enforce strict positivity in app logic even if DB CHECK is disabled (e.g. TiDB)
+                        # Enforce strict positivity in app logic alongside DB CHECK constraint
                         if alloc_dec <= Decimal("0.00"):
                             raise ValueError("Allocated amount must be greater than zero.")
                         cur.execute(

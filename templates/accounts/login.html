@@ -11,7 +11,7 @@
         <span class="mobile-brand-name">DairyTrack</span>
     </div>
     <h2>Administrator Login</h2>
-    <p>Sign in with your cooperative administrator username or email.</p>
+    <p>Sign in with your cooperative administrator email and password.</p>
 </header>
 
 <div id="form-feedback" class="alert" role="alert" aria-live="polite" hidden>
@@ -30,14 +30,14 @@
     {% csrf_token %}
 
     <div class="form-group">
-        <label for="login-identifier">Username <span class="required-mark" aria-hidden="true">*</span></label>
+        <label for="login-identifier">Email <span class="required-mark" aria-hidden="true">*</span></label>
         <input
-            type="text"
+            type="email"
             id="login-identifier"
-            name="username"
-            autocomplete="username"
-            value="{{ username|default:'' }}"
-            placeholder="e.g. ram_admin"
+            name="email"
+            autocomplete="email"
+            value="{{ email|default:'' }}"
+            placeholder="e.g. ram@example.com"
             required
             aria-describedby="login-identifier-error"
         >
@@ -83,6 +83,7 @@
             <input type="checkbox" id="remember-me" name="remember_me">
             <span>Remember me on this device</span>
         </label>
+        <a href="{% url 'forgot_password' %}" style="font-size:0.88rem;color:var(--brand-primary);font-weight:500;text-decoration:none;">Forgot password?</a>
     </div>
 
     <button type="submit" class="btn btn-primary btn-block">

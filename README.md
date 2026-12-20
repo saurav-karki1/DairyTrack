@@ -78,22 +78,77 @@ DairyTrack/
 
 *(A local `venv/` directory and `.git/` repository also exist at the project root.)*
 
-## Setup & Verification
+## Setup & Installation
 
-1. **Activate the virtual environment** (Windows PowerShell):
+1. **Create and activate the virtual environment** (Windows PowerShell):
    ```powershell
+   python -m venv venv
    .\venv\Scripts\Activate.ps1
    ```
-2. **Verify Django baseline**:
+2. **Install dependencies**:
    ```powershell
-   python manage.py check
+   .\venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
-3. **Run local server** (during development):
+3. **Configure `.env`**:
+   Copy `.env.example` to `.env` and set your local MySQL credentials and a strong `SECRET_KEY`:
+   ```env
+   SECRET_KEY=<generate-a-long-random-secret-key>
+   DEBUG=True
+   ALLOWED_HOSTS=localhost,127.0.0.1
+   CSRF_TRUSTED_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
+
+   DB_NAME=dairytrack_db
+   DB_USER=root
+   DB_PASSWORD=your_mysql_password
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   ```
+4. **Initialize local MySQL database & tables**:
+   - Create `dairytrack_db` in local MySQL (`utf8mb4` / `utf8mb4_unicode_ci`).
+   - Run Django framework migrations and create the 8 business tables:
    ```powershell
-   python manage.py runserver
+   .\venv\Scripts\python.exe manage.py migrate
+   .\venv\Scripts\python.exe sql\create_tables.py
    ```
 
-*(MySQL database creation and configuration instructions will be added in Stage 3.)*
+## Local Development Startup
+
+```powershell
+.\venv\Scripts\python.exe manage.py check
+.\venv\Scripts\python.exe manage.py runserver 8000
+```
+Open `http://127.0.0.1:8000/` in your browser.
+
+## Public Demonstration Startup (Cloudflare Quick Tunnel)
+
+DairyTrack includes PowerShell scripts to expose the local server temporarily over HTTPS using Cloudflare Quick Tunnel (no Cloudflare account required) with WhiteNoise static file serving and `DEBUG=False`.
+
+1. **Check or install `cloudflared` (one-time)**:
+   ```powershell
+   .\scripts\check_cloudflared.ps1 -Install
+   ```
+2. **Start the public demo**:
+   ```powershell
+   .\scripts\start_demo.ps1
+   ```
+   The script will:
+   - Verify `venv`, `cloudflared`, Django (`manage.py check`), and local MySQL connectivity.
+   - Run `collectstatic --noinput` for WhiteNoise.
+   - Launch `cloudflared tunnel --url http://127.0.0.1:8000` and capture the generated `https://*.trycloudflare.com` hostname.
+   - Start Django on `127.0.0.1:8000` with `DEBUG=False` and `ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` set to the exact generated tunnel hostname.
+   - Press `Ctrl+C` to stop both Django and `cloudflared` cleanly.
+
+### Cloudflare Quick Tunnel Limitations
+- The generated `https://<random>.trycloudflare.com` URL is **temporary** and changes every time the tunnel restarts.
+- The demo remains online only while your Windows PC, local MySQL Server, and `start_demo.ps1` are running.
+- Quick Tunnels are intended for temporary demonstrations, not permanent production hosting.
+
+### Security Precautions
+- **Never commit `.env` or secrets to Git** (`.env` is listed in `.gitignore`).
+- **Keep `DEBUG=False` during public demonstrations** (`start_demo.ps1` enforces this automatically, and WhiteNoise serves compressed static files).
+- **Load `SECRET_KEY` from `.env`** — always replace the example placeholder with a unique random key.
+- **Never expose MySQL port `3306` publicly** — `cloudflared` only proxies HTTP traffic to `127.0.0.1:8000`, keeping MySQL private on localhost.
+- **Bind `CSRF_TRUSTED_ORIGINS` to the active tunnel origin** so Django's CSRF protection works securely over HTTPS.
 
 ## Documentation Index
 

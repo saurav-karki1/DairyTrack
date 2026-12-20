@@ -40,8 +40,8 @@
             <dd>{{ profile.full_name }}</dd>
           </div>
           <div class="detail-row">
-            <dt>Username</dt>
-            <dd><span class="id-badge">{{ auth_user.username }}</span></dd>
+            <dt>Email</dt>
+            <dd><span class="id-badge">{{ auth_user.email|default:auth_user.username }}</span></dd>
           </div>
           <div class="detail-row">
             <dt>Role</dt>

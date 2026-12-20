@@ -106,19 +106,20 @@
             </div>
 
             <div class="form-group">
-                <label for="admin-username">Username <span class="required-mark" aria-hidden="true">*</span></label>
+                <label for="admin-email">Email <span class="required-mark" aria-hidden="true">*</span></label>
                 <input
-                    type="text"
-                    id="admin-username"
-                    name="username"
-                    value="{{ form_data.username|default:'' }}"
-                    autocomplete="username"
-                    placeholder="e.g. ram_admin"
+                    type="email"
+                    id="admin-email"
+                    name="email"
+                    value="{{ form_data.email|default:'' }}"
+                    autocomplete="email"
+                    placeholder="e.g. ram@example.com"
+                    maxlength="150"
                     required
-                    aria-describedby="admin-username-error"
+                    aria-describedby="admin-email-error"
                 >
-                {% if errors.username %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.username }}</p>{% endif %}
-                <p class="field-error" id="admin-username-error" aria-live="polite"></p>
+                {% if errors.email %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.email }}</p>{% endif %}
+                <p class="field-error" id="admin-email-error" aria-live="polite"></p>
             </div>
 
             <div class="form-group">
@@ -129,7 +130,7 @@
                         id="admin-password"
                         name="password"
                         autocomplete="new-password"
-                        placeholder="Minimum 8 characters"
+                        placeholder="Min 8 chars: A-Z, a-z, 0-9 &amp; symbol"
                         required
                         aria-describedby="admin-password-error"
                     >
@@ -152,6 +153,7 @@
                         </svg>
                     </button>
                 </div>
+                {% if errors.password %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.password }}</p>{% endif %}
                 <p class="field-error" id="admin-password-error" aria-live="polite"></p>
             </div>
 
@@ -186,6 +188,7 @@
                         </svg>
                     </button>
                 </div>
+                {% if errors.confirm_password %}<p class="field-error" style="color:#dc2626;font-size:.8rem;">{{ errors.confirm_password }}</p>{% endif %}
                 <p class="field-error" id="admin-confirm-password-error" aria-live="polite"></p>
             </div>
         </div>

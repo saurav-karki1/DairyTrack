@@ -14,8 +14,8 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import OperationalError, connection, connections
-from django.test import Client, TestCase, TransactionTestCase
+from django.db import NotSupportedError, OperationalError, connection, connections
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase
 from django.utils import timezone
 
 from core import db as coredb
@@ -144,6 +144,17 @@ _SCHEMA_DDL = [
         CONSTRAINT fk_alloc_payment    FOREIGN KEY (payment_id)         REFERENCES farmer_payments (id),
         CONSTRAINT fk_alloc_collection FOREIGN KEY (milk_collection_id) REFERENCES milk_collections (id),
         CONSTRAINT chk_alloc_positive  CHECK (allocated_amount > 0)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+    """CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        auth_user_id    INT             NOT NULL,
+        token_hash      CHAR(64)        NOT NULL,
+        expires_at      DATETIME        NOT NULL,
+        used_at         DATETIME        NULL,
+        created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_reset_token_hash (token_hash),
+        INDEX idx_reset_user (auth_user_id),
+        CONSTRAINT fk_reset_auth_user FOREIGN KEY (auth_user_id) REFERENCES auth_user (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
 ]
 
@@ -643,55 +654,81 @@ class RawSQLAuthAndWorkflowTests(DairyTrackTestCase):
         self.client = Client(HTTP_HOST="127.0.0.1")
 
     def test_register_login_logout_and_pbkdf2_raw_sql(self):
-        # 1. Register new cooperative + admin
+        # 0. Reject invalid email and weak passwords on registration
+        bad_email_resp = self.client.post("/register/", {
+            "org_name": "RawSQL Test Coop",
+            "contact_number": "9811111111",
+            "address": "Lalitpur, Nepal",
+            "full_name": "Sita Gurung",
+            "email": "not-an-email",
+            "password": "StrongPass123!",
+            "confirm_password": "StrongPass123!",
+        })
+        self.assertIn("valid email address", bad_email_resp.content.decode("utf-8"))
+
+        for weak_pw in ("weakpass1!", "WEAKPASS1!", "WeakPass!", "WeakPass12", "Wp1!"):
+            weak_resp = self.client.post("/register/", {
+                "org_name": "RawSQL Test Coop",
+                "contact_number": "9811111111",
+                "address": "Lalitpur, Nepal",
+                "full_name": "Sita Gurung",
+                "email": "sita@example.com",
+                "password": weak_pw,
+                "confirm_password": weak_pw,
+            })
+            self.assertEqual(weak_resp.status_code, 200)
+            self.assertNotIn("Registration successful!", weak_resp.content.decode("utf-8"))
+
+        # 1. Register new cooperative + admin using email
         resp = self.client.post("/register/", {
             "org_name": "RawSQL Test Coop",
             "contact_number": "9811111111",
             "address": "Lalitpur, Nepal",
             "full_name": "Sita Gurung",
-            "username": "sita_admin",
+            "email": "Sita.Admin@Example.com",
             "password": "StrongPass123!",
             "confirm_password": "StrongPass123!",
         })
         self.assertEqual(resp.status_code, 200)
         self.assertIn("Registration successful!", resp.content.decode("utf-8"))
 
-        # 2. Verify PBKDF2-SHA256 hash in auth_user via raw SQL
-        row = coredb.get_auth_user_by_username("sita_admin")
+        # 2. Verify PBKDF2-SHA256 hash & normalized email in auth_user via raw SQL
+        row = coredb.get_auth_user_by_username("sita.admin@example.com")
         self.assertIsNotNone(row)
+        self.assertEqual(row["email"], "sita.admin@example.com")
         self.assertTrue(row["password"].startswith("pbkdf2_sha256$"))
         self.assertNotEqual(row["password"], "StrongPass123!")
         self.assertIsNone(row["last_login"])
 
-        # 3. Duplicate username rejected
+        # 3. Duplicate email rejected (case-insensitive)
         dup_resp = self.client.post("/register/", {
             "org_name": "Another Coop",
             "contact_number": "9822222222",
             "address": "Pokhara",
             "full_name": "Ram",
-            "username": "sita_admin",
+            "email": "sita.admin@example.com",
             "password": "StrongPass123!",
             "confirm_password": "StrongPass123!",
         })
-        self.assertIn("already taken", dup_resp.content.decode("utf-8"))
+        self.assertIn("already registered", dup_resp.content.decode("utf-8"))
 
         # 4. Invalid password rejected
         bad_login = self.client.post("/login/", {
-            "username": "sita_admin",
+            "email": "sita.admin@example.com",
             "password": "WrongPassword",
         })
         self.assertEqual(bad_login.status_code, 200)
-        self.assertIn("Invalid username or password", bad_login.content.decode("utf-8"))
+        self.assertIn("Invalid email or password", bad_login.content.decode("utf-8"))
 
-        # 5. Valid login succeeds, sets session, updates last_login
+        # 5. Valid email login succeeds, sets session, updates last_login
         good_login = self.client.post("/login/", {
-            "username": "sita_admin",
+            "email": "Sita.Admin@Example.com",
             "password": "StrongPass123!",
         })
         self.assertEqual(good_login.status_code, 302)
         self.assertEqual(good_login["Location"], "/dashboard/")
 
-        updated_row = coredb.get_auth_user_by_username("sita_admin")
+        updated_row = coredb.get_auth_user_by_username("sita.admin@example.com")
         self.assertIsNotNone(updated_row["last_login"])
 
         # 6. Authenticated session accesses dashboard
@@ -705,6 +742,68 @@ class RawSQLAuthAndWorkflowTests(DairyTrackTestCase):
         anon_dash = self.client.get("/dashboard/")
         self.assertEqual(anon_dash.status_code, 302)
         self.assertIn("/login/", anon_dash["Location"])
+
+    def test_forgot_and_reset_password_flow(self):
+        from django.core import mail
+        import re
+
+        # Login page displays Forgot password link
+        login_html = self.client.get("/login/").content.decode("utf-8")
+        self.assertIn("/forgot-password/", login_html)
+
+        # Register an admin with email
+        self.client.post("/register/", {
+            "org_name": "Reset Coop",
+            "contact_number": "9812345678",
+            "address": "Dhulikhel",
+            "full_name": "Gita Lama",
+            "email": "gita@example.com",
+            "password": "OldPassword1!",
+            "confirm_password": "OldPassword1!",
+        })
+
+        # Request reset for unknown email still shows generic confirmation and sends 0 emails
+        unknown_resp = self.client.post("/forgot-password/", {"email": "nobody@example.com"})
+        self.assertEqual(unknown_resp.status_code, 200)
+        self.assertIn("Check your inbox", unknown_resp.content.decode("utf-8"))
+        self.assertEqual(len(mail.outbox), 0)
+
+        # Request reset for registered email sends email with reset link
+        forgot_resp = self.client.post("/forgot-password/", {"email": "gita@example.com"})
+        self.assertEqual(forgot_resp.status_code, 200)
+        self.assertIn("Check your inbox", forgot_resp.content.decode("utf-8"))
+        self.assertEqual(len(mail.outbox), 1)
+
+        match = re.search(r"/reset-password/([^/\s]+)/", mail.outbox[0].body)
+        self.assertIsNotNone(match)
+        reset_path = match.group(0)
+
+        # Weak password rejected on reset
+        weak_reset = self.client.post(reset_path, {
+            "password": "weak",
+            "confirm_password": "weak",
+        })
+        self.assertEqual(weak_reset.status_code, 200)
+        self.assertNotIn("Password updated!", weak_reset.content.decode("utf-8"))
+
+        # Valid password complexity succeeds
+        ok_reset = self.client.post(reset_path, {
+            "password": "NewStrong99@",
+            "confirm_password": "NewStrong99@",
+        })
+        self.assertEqual(ok_reset.status_code, 200)
+        self.assertIn("Password updated!", ok_reset.content.decode("utf-8"))
+
+        # Token cannot be reused
+        reuse_resp = self.client.get(reset_path)
+        self.assertIn("invalid or has expired", reuse_resp.content.decode("utf-8"))
+
+        # Old password fails, new password logs in
+        old_login = self.client.post("/login/", {"email": "gita@example.com", "password": "OldPassword1!"})
+        self.assertEqual(old_login.status_code, 200)
+        new_login = self.client.post("/login/", {"email": "gita@example.com", "password": "NewStrong99@"})
+        self.assertEqual(new_login.status_code, 302)
+        self.assertEqual(new_login["Location"], "/dashboard/")
 
     def test_farmer_crud_quality_rate_collection_and_payments(self):
         self._create_coop_admin("wf_admin", "Workflow Coop")
@@ -1036,6 +1135,8 @@ class ConcurrencyAndHardeningTests(TransactionTestCase):
         })
         self.assertEqual(qt_cross.status_code, 400)
         self.assertFalse(qt_cross.json()["ok"])
+
+
 
 
 

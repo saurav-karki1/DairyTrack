@@ -84,6 +84,28 @@
         return digits.length >= 7 && digits.length <= 15;
     }
 
+    function getPasswordError(pw) {
+        if (!pw) {
+            return "Password is required.";
+        }
+        if (pw.length < 8) {
+            return "Password must be at least 8 characters long.";
+        }
+        if (!/[A-Z]/.test(pw)) {
+            return "Password must contain at least one uppercase letter (A-Z).";
+        }
+        if (!/[a-z]/.test(pw)) {
+            return "Password must contain at least one lowercase letter (a-z).";
+        }
+        if (!/[0-9]/.test(pw)) {
+            return "Password must contain at least one number (0-9).";
+        }
+        if (!/[^A-Za-z0-9]/.test(pw)) {
+            return "Password must contain at least one special character (e.g. @, #, $, !, _).";
+        }
+        return "";
+    }
+
     function attachLiveClear(form) {
         var inputs = form.querySelectorAll("input");
         inputs.forEach(function (input) {
@@ -112,7 +134,10 @@
             var firstInvalid = null;
 
             if (!identifier) {
-                setFieldError(identifierInput, "Please enter your username.");
+                setFieldError(identifierInput, "Please enter your email address.");
+                firstInvalid = firstInvalid || identifierInput;
+            } else if (!EMAIL_REGEX.test(identifier)) {
+                setFieldError(identifierInput, "Please enter a valid email address.");
                 firstInvalid = firstInvalid || identifierInput;
             } else {
                 setFieldError(identifierInput, "");
@@ -149,7 +174,7 @@
         var coopAddress = document.getElementById("coop-address");
 
         var adminFullName = document.getElementById("admin-full-name");
-        var adminUsername = document.getElementById("admin-username");
+        var adminEmail = document.getElementById("admin-email");
         var adminPassword = document.getElementById("admin-password");
         var adminConfirmPassword = document.getElementById("admin-confirm-password");
 
@@ -206,20 +231,21 @@
                 setFieldError(adminFullName, "");
             }
 
-            var usernameVal = adminUsername.value.trim();
-            if (!usernameVal) {
-                fail(adminUsername, "Username is required.");
-            } else if (!USERNAME_REGEX.test(usernameVal)) {
-                fail(adminUsername, "Use 3-30 characters (letters, numbers, _, ., -; no spaces).");
+            var emailVal = adminEmail.value.trim();
+            if (!emailVal) {
+                fail(adminEmail, "Email address is required.");
+            } else if (emailVal.length > 150) {
+                fail(adminEmail, "Email address must be 150 characters or fewer.");
+            } else if (!EMAIL_REGEX.test(emailVal)) {
+                fail(adminEmail, "Please enter a valid email address.");
             } else {
-                setFieldError(adminUsername, "");
+                setFieldError(adminEmail, "");
             }
 
             var passwordVal = adminPassword.value;
-            if (!passwordVal) {
-                fail(adminPassword, "Password is required.");
-            } else if (passwordVal.length < 8) {
-                fail(adminPassword, "Password must be at least 8 characters long.");
+            var pwError = getPasswordError(passwordVal);
+            if (pwError) {
+                fail(adminPassword, pwError);
             } else {
                 setFieldError(adminPassword, "");
             }
@@ -246,10 +272,87 @@
         });
     }
 
+    function setupForgotPasswordForm() {
+        var form = document.getElementById("forgot-password-form");
+        if (!form) {
+            return;
+        }
+        var emailInput = document.getElementById("forgot-email");
+        attachLiveClear(form);
+
+        form.addEventListener("submit", function (event) {
+            clearFormFeedback();
+            var emailVal = emailInput.value.trim();
+            if (!emailVal) {
+                event.preventDefault();
+                setFieldError(emailInput, "Email address is required.");
+                emailInput.focus();
+            } else if (!EMAIL_REGEX.test(emailVal)) {
+                event.preventDefault();
+                setFieldError(emailInput, "Please enter a valid email address.");
+                emailInput.focus();
+            } else {
+                setFieldError(emailInput, "");
+            }
+        });
+    }
+
+    function setupResetPasswordForm() {
+        var form = document.getElementById("reset-password-form");
+        if (!form) {
+            return;
+        }
+        var pwInput = document.getElementById("reset-password");
+        var confirmInput = document.getElementById("reset-confirm-password");
+        attachLiveClear(form);
+
+        confirmInput.addEventListener("input", function () {
+            if (confirmInput.value && pwInput.value !== confirmInput.value) {
+                setFieldError(confirmInput, "Passwords do not match.");
+            } else {
+                setFieldError(confirmInput, "");
+            }
+        });
+
+        form.addEventListener("submit", function (event) {
+            clearFormFeedback();
+            var firstInvalid = null;
+            var pwErr = getPasswordError(pwInput.value);
+            if (pwErr) {
+                setFieldError(pwInput, pwErr);
+                firstInvalid = pwInput;
+            } else {
+                setFieldError(pwInput, "");
+            }
+
+            if (!confirmInput.value) {
+                setFieldError(confirmInput, "Please confirm your new password.");
+                firstInvalid = firstInvalid || confirmInput;
+            } else if (pwInput.value !== confirmInput.value) {
+                setFieldError(confirmInput, "Passwords do not match.");
+                firstInvalid = firstInvalid || confirmInput;
+            } else {
+                setFieldError(confirmInput, "");
+            }
+
+            if (firstInvalid) {
+                event.preventDefault();
+                showFormFeedback(
+                    "error",
+                    "Please check your new password.",
+                    "Ensure it meets all complexity requirements and both fields match."
+                );
+                firstInvalid.focus();
+            }
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
         initPasswordToggles();
         setupLoginForm();
         setupRegisterForm();
+        setupForgotPasswordForm();
+        setupResetPasswordForm();
     });
 })();
 

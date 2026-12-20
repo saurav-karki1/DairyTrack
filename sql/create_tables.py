@@ -48,13 +48,6 @@ connect_kwargs = {
     'charset': 'utf8mb4',
 }
 
-ssl_mode = os.environ.get('DB_SSL_MODE', '').strip()
-ssl_ca = os.environ.get('DB_SSL_CA', '').strip()
-if ssl_mode:
-    connect_kwargs['ssl_mode'] = ssl_mode
-if ssl_ca:
-    connect_kwargs['ssl'] = {'ca': ssl_ca}
-
 conn = MySQLdb.connect(**connect_kwargs)
 cur = conn.cursor()
 
@@ -201,6 +194,21 @@ statements = [
         CONSTRAINT fk_alloc_collection FOREIGN KEY (milk_collection_id) REFERENCES milk_collections (id),
 
         CONSTRAINT chk_alloc_positive  CHECK (allocated_amount > 0)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+
+    # 9. password_reset_tokens
+    """CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        auth_user_id    INT             NOT NULL,
+        token_hash      CHAR(64)        NOT NULL,
+        expires_at      DATETIME        NOT NULL,
+        used_at         DATETIME        NULL,
+        created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+        UNIQUE KEY uq_reset_token_hash (token_hash),
+        INDEX idx_reset_user (auth_user_id),
+
+        CONSTRAINT fk_reset_auth_user FOREIGN KEY (auth_user_id) REFERENCES auth_user (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
 ]
 
