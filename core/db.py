@@ -133,35 +133,36 @@ def update_auth_user_last_login(user_id):
         )
 
 
-def create_password_reset_token(auth_user_id, token_hash, expires_at):
+def create_password_reset_token(auth_user_id, token_hash, expires_at, purpose="password_reset"):
     now = timezone.now()
     with transaction.atomic():
         with connection.cursor() as cur:
             cur.execute(
-                "UPDATE password_reset_tokens SET used_at = %s WHERE auth_user_id = %s AND used_at IS NULL",
-                [now, auth_user_id],
+                "UPDATE password_reset_tokens SET used_at = %s "
+                "WHERE auth_user_id = %s AND purpose = %s AND used_at IS NULL",
+                [now, auth_user_id, purpose],
             )
             cur.execute(
                 """
-                INSERT INTO password_reset_tokens (auth_user_id, token_hash, expires_at, created_at)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO password_reset_tokens (auth_user_id, token_hash, purpose, expires_at, created_at)
+                VALUES (%s, %s, %s, %s, %s)
                 """,
-                [auth_user_id, token_hash, expires_at, now],
+                [auth_user_id, token_hash, purpose, expires_at, now],
             )
             return cur.lastrowid
 
 
-def get_valid_password_reset_token(token_hash):
+def get_valid_password_reset_token(token_hash, purpose="password_reset"):
     now = timezone.now()
     with connection.cursor() as cur:
         cur.execute(
             """
-            SELECT id, auth_user_id, expires_at, used_at
+            SELECT id, auth_user_id, purpose, expires_at, used_at
             FROM password_reset_tokens
-            WHERE token_hash = %s AND used_at IS NULL AND expires_at > %s
+            WHERE token_hash = %s AND purpose = %s AND used_at IS NULL AND expires_at > %s
             LIMIT 1
             """,
-            [token_hash, now],
+            [token_hash, purpose, now],
         )
         return _fetchone_dict(cur)
 
@@ -175,10 +176,21 @@ def complete_password_reset(token_id, auth_user_id, new_password_hash):
                 [new_password_hash, auth_user_id],
             )
             cur.execute(
-                "UPDATE password_reset_tokens SET used_at = %s WHERE auth_user_id = %s AND used_at IS NULL",
+                "UPDATE password_reset_tokens SET used_at = %s "
+                "WHERE auth_user_id = %s AND purpose = 'password_reset' AND used_at IS NULL",
                 [now, auth_user_id],
             )
             return cur.rowcount
+
+
+def invalidate_admin_transfer_tokens(auth_user_id):
+    with connection.cursor() as cur:
+        cur.execute(
+            "UPDATE password_reset_tokens SET used_at = %s "
+            "WHERE auth_user_id = %s AND purpose = 'admin_transfer' AND used_at IS NULL",
+            [timezone.now(), auth_user_id],
+        )
+        return cur.rowcount
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -259,6 +271,86 @@ def get_administrator_profile(auth_user_id):
             [auth_user_id],
         )
         return _fetchone_dict(cur)
+
+
+def get_previous_administrators(cooperative_id):
+    """Return deactivated (historical) administrators for a cooperative."""
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                a.id AS admin_id,
+                a.full_name,
+                a.created_at AS admin_created_at,
+                a.updated_at AS deactivated_at,
+                u.email,
+                u.username,
+                u.last_login,
+                u.date_joined
+            FROM administrator_accounts a
+            JOIN auth_user u ON u.id = a.auth_user_id
+            WHERE a.cooperative_id = %s AND a.is_active = 0
+            ORDER BY a.updated_at DESC, a.id DESC
+            """,
+            [cooperative_id],
+        )
+        return _fetchall_dict(cur)
+
+
+def complete_admin_transfer(token_id, old_auth_user_id, new_full_name, new_email, new_password_hash):
+    """Atomically deactivate the current admin and create the new active admin."""
+    now = timezone.now()
+    normalized_email = new_email.strip().lower()
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, auth_user_id
+                FROM password_reset_tokens
+                WHERE id = %s AND auth_user_id = %s AND purpose = 'admin_transfer'
+                  AND used_at IS NULL AND expires_at > %s
+                FOR UPDATE
+                """,
+                [token_id, old_auth_user_id, now],
+            )
+            if not cur.fetchone():
+                raise ValueError("This transfer link is invalid or has expired.")
+
+            cur.execute(
+                "SELECT id, cooperative_id FROM administrator_accounts "
+                "WHERE auth_user_id = %s AND is_active = 1 FOR UPDATE",
+                [old_auth_user_id],
+            )
+            old_admin = _fetchone_dict(cur)
+            if not old_admin:
+                raise ValueError("The current administrator account is no longer active.")
+
+            cur.execute(
+                "SELECT 1 FROM auth_user WHERE LOWER(email) = %s OR LOWER(username) = %s LIMIT 1",
+                [normalized_email, normalized_email],
+            )
+            if cur.fetchone():
+                raise ValueError("This email is already registered.")
+
+            # Invalidate all open reset/transfer tokens for the outgoing admin
+            cur.execute(
+                "UPDATE password_reset_tokens SET used_at = %s WHERE auth_user_id = %s AND used_at IS NULL",
+                [now, old_auth_user_id],
+            )
+            # Deactivate outgoing admin (preserves row & all historical FK references)
+            cur.execute(
+                "UPDATE administrator_accounts SET is_active = 0, updated_at = %s "
+                "WHERE id = %s AND cooperative_id = %s AND is_active = 1",
+                [now, old_admin["id"], old_admin["cooperative_id"]],
+            )
+            cur.execute(
+                "UPDATE auth_user SET is_active = 0 WHERE id = %s",
+                [old_auth_user_id],
+            )
+            # Create incoming admin for the same cooperative
+            new_auth_user_id = create_auth_user(normalized_email, new_password_hash, new_full_name)
+            new_admin_id = create_admin_account(old_admin["cooperative_id"], new_auth_user_id, new_full_name)
+            return new_admin_id, new_auth_user_id
 
 
 # ─────────────────────────────────────────────────────────────────────────────

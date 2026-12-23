@@ -21,6 +21,13 @@
     </div>
 </div>
 
+{% if messages %}
+{% for message in messages %}
+<div class="alert alert--success" role="status" style="margin-bottom:1rem;padding:.75rem 1rem;background:#f0fdf4;border:1px solid #86efac;border-radius:.5rem;color:#166534;font-size:.875rem;">
+    {{ message }}
+</div>
+{% endfor %}
+{% endif %}
 {% if error %}
 <div class="alert alert--error" role="alert" style="margin-bottom:1rem;padding:.75rem 1rem;background:#fef2f2;border:1px solid #fca5a5;border-radius:.5rem;color:#991b1b;font-size:.875rem;">
     {{ error }}

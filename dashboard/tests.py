@@ -37,10 +37,12 @@ _SCHEMA_DDL = [
         auth_user_id   INT           NOT NULL,
         full_name      VARCHAR(255)  NOT NULL,
         is_active      TINYINT(1)    NOT NULL DEFAULT 1,
+        active_coop_id INT UNSIGNED GENERATED ALWAYS AS (IF(is_active = 1, cooperative_id, NULL)) STORED,
         created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_coop      (cooperative_id),
-        UNIQUE KEY uq_auth_user (auth_user_id),
+        INDEX idx_admin_coop      (cooperative_id),
+        UNIQUE KEY uq_active_coop (active_coop_id),
+        UNIQUE KEY uq_auth_user   (auth_user_id),
         CONSTRAINT fk_admin_coop FOREIGN KEY (cooperative_id) REFERENCES cooperatives (id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
     """CREATE TABLE IF NOT EXISTS farmers (
@@ -149,6 +151,7 @@ _SCHEMA_DDL = [
         id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         auth_user_id    INT             NOT NULL,
         token_hash      CHAR(64)        NOT NULL,
+        purpose         ENUM('password_reset','admin_transfer') NOT NULL DEFAULT 'password_reset',
         expires_at      DATETIME        NOT NULL,
         used_at         DATETIME        NULL,
         created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -644,6 +647,98 @@ class ProfileAndBrandingTests(DairyTrackTestCase):
         self.assertIn("Himalayan Dairy Coop", prof_html)
         self.assertIn("9800000000", prof_html)
         self.assertIn("Kavre, Nepal", prof_html)
+        self.assertIn("Transfer Admin", prof_html)
+        self.assertIn("Previous Administrators", prof_html)
+
+    def test_admin_transfer_handover_and_history_isolation(self):
+        import re
+        from django.core import mail
+
+        # Create a second cooperative to verify history isolation
+        other_user, other_coop_id, _ = self._create_coop_admin(
+            "other_admin", "Valley Dairy Coop"
+        )
+        # Record a farmer under the outgoing admin to verify FK preservation
+        farmer_id, _ = coredb.create_farmer(
+            self.coop_id, "Old Admin Farmer", "9841000099", "Banepa", self.admin_id
+        )
+
+        # Request 6-digit OTP from profile page
+        self.client.force_login(self.user)
+        with self.settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            resp = self.client.post("/profile/transfer-otp/")
+        self.assertRedirects(resp, "/profile/")
+        self.assertEqual(len(mail.outbox), 1)
+        match = re.search(r"\b(\d{6})\b", mail.outbox[0].body)
+        self.assertIsNotNone(match)
+        otp = match.group(1)
+
+        # Wrong OTP is rejected on /profile/
+        new_email = "newadmin@example.com"
+        new_pw = "NewAdmin@123"
+        wrong_otp = "000000" if otp != "000000" else "999999"
+        bad_resp = self.client.post("/profile/transfer-admin/", {
+            "otp": wrong_otp,
+            "full_name": "Hari Bahadur Thapa",
+            "email": new_email,
+            "password": new_pw,
+            "confirm_password": new_pw,
+        })
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertIn("Invalid or expired OTP", bad_resp.content.decode("utf-8"))
+
+        # Valid OTP completes transfer and redirects to /login/
+        complete_resp = self.client.post("/profile/transfer-admin/", {
+            "otp": otp,
+            "full_name": "Hari Bahadur Thapa",
+            "email": new_email,
+            "password": new_pw,
+            "confirm_password": new_pw,
+        })
+        self.assertRedirects(complete_resp, "/login/")
+
+        # Outgoing admin can no longer log in or access /profile/
+        self.assertEqual(self.client.get("/profile/").status_code, 302)
+        self.assertIsNone(self.client.post("/login/", {
+            "email": self.user.username,
+            "password": "password123",
+        }).wsgi_request.user.id)
+
+        # Incoming admin can log in and sees outgoing admin in Previous Administrators
+        login_resp = self.client.post("/login/", {
+            "email": new_email,
+            "password": new_pw,
+        })
+        self.assertRedirects(login_resp, "/dashboard/")
+        prof_html = self.client.get("/profile/").content.decode("utf-8")
+        self.assertIn("Hari Bahadur Thapa", prof_html)
+        self.assertIn(new_email, prof_html)
+        self.assertIn("profile_admin Admin", prof_html)
+        self.assertIn("Inactive", prof_html)
+
+        # Farmer created by outgoing admin is still intact and linked to outgoing admin_id
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT created_by FROM farmers WHERE id = %s AND cooperative_id = %s",
+                [farmer_id, self.coop_id],
+            )
+            self.assertEqual(cur.fetchone()[0], self.admin_id)
+
+        # Other cooperative must NOT see this cooperative's previous admin
+        self.client.logout()
+        self.client.force_login(other_user)
+        other_prof = self.client.get("/profile/").content.decode("utf-8")
+        self.assertNotIn("profile_admin Admin", other_prof)
+
+        # Old OTP cannot be reused on another account
+        reuse_resp = self.client.post("/profile/transfer-admin/", {
+            "otp": otp,
+            "full_name": "Another Admin",
+            "email": "another@example.com",
+            "password": new_pw,
+            "confirm_password": new_pw,
+        })
+        self.assertIn("Invalid or expired OTP", reuse_resp.content.decode("utf-8"))
 
 
 class RawSQLAuthAndWorkflowTests(DairyTrackTestCase):

@@ -19,6 +19,14 @@
     </div>
   </div>
 
+  {% if messages %}
+    {% for message in messages %}
+      <div class="app-alert" role="status" style="margin-bottom:1rem;{% if 'error' in message.tags %}background:#fef2f2;border-color:#fca5a5;color:#991b1b;{% endif %}">
+        <span>{{ message }}</span>
+      </div>
+    {% endfor %}
+  {% endif %}
+
   <!-- ===== PROFILE CARDS ===== -->
   <section class="tables-row profile-cards-grid" aria-label="Administrator and cooperative information">
 
@@ -27,11 +35,16 @@
       <div class="table-card-header">
         <div>
           <h2 class="table-title">Administrator Details</h2>
-          <span class="toolbar-meta">Account credentials used at registration</span>
+          <span class="toolbar-meta">Current active administrator account</span>
         </div>
-        <span class="badge {% if profile.is_active %}badge-paid{% else %}badge-pending{% endif %}">
-          {% if profile.is_active %}Active{% else %}Inactive{% endif %}
-        </span>
+        <div style="display:flex;align-items:center;gap:.5rem;">
+          <span class="badge {% if profile.is_active %}badge-paid{% else %}badge-pending{% endif %}">
+            {% if profile.is_active %}Active{% else %}Inactive{% endif %}
+          </span>
+          <button type="button" id="toggleTransferBtn" class="btn-secondary-app" style="padding:.35rem .75rem;font-size:.8rem;" aria-expanded="{% if transfer_open %}true{% else %}false{% endif %}" aria-controls="transferAdminSection">
+            Transfer Admin
+          </button>
+        </div>
       </div>
       <div class="modal-body">
         <dl class="detail-list">
@@ -94,6 +107,121 @@
 
   </section>
 
+  <!-- ===== TRANSFER ADMINISTRATOR SECTION (IN-PAGE OTP) ===== -->
+  <section class="table-card" id="transferAdminSection" style="margin-top:1.25rem;" aria-label="Transfer administrator access" {% if not transfer_open %}hidden{% endif %}>
+    <div class="table-card-header">
+      <div>
+        <h2 class="table-title">Transfer Administrator</h2>
+        <span class="toolbar-meta">Send a 6-digit OTP to <strong>{{ auth_user.email|default:auth_user.username }}</strong>, then enter it below with the new administrator's details.</span>
+      </div>
+      <form method="post" action="{% url 'send_admin_transfer_otp' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary-app" style="padding:.4rem .85rem;font-size:.825rem;">Send OTP</button>
+      </form>
+    </div>
+    <div class="modal-body">
+      {% if transfer_errors.general %}
+      <div class="app-alert" role="alert" style="margin-bottom:1rem;background:#fef2f2;border-color:#fca5a5;color:#991b1b;">
+        <span>{{ transfer_errors.general }}</span>
+      </div>
+      {% endif %}
+      <form method="post" action="{% url 'complete_admin_transfer' %}" style="display:flex;flex-direction:column;gap:14px;" novalidate>
+        {% csrf_token %}
+        <div class="form-field{% if transfer_errors.otp %} has-error{% endif %}">
+          <label for="transfer-otp">6-Digit OTP <span class="required-mark">*</span></label>
+          <input type="text" id="transfer-otp" name="otp" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP from email" value="{{ transfer_form_data.otp|default:'' }}" required>
+          {% if transfer_errors.otp %}<p style="color:#dc2626;font-size:.8rem;margin:0;">{{ transfer_errors.otp }}</p>{% endif %}
+        </div>
+        <div class="form-row-2">
+          <div class="form-field{% if transfer_errors.full_name %} has-error{% endif %}">
+            <label for="transfer-full-name">New Full Name <span class="required-mark">*</span></label>
+            <input type="text" id="transfer-full-name" name="full_name" placeholder="e.g. Hari Bahadur Thapa" value="{{ transfer_form_data.full_name|default:'' }}" required>
+            {% if transfer_errors.full_name %}<p style="color:#dc2626;font-size:.8rem;margin:0;">{{ transfer_errors.full_name }}</p>{% endif %}
+          </div>
+          <div class="form-field{% if transfer_errors.email %} has-error{% endif %}">
+            <label for="transfer-email">New Email <span class="required-mark">*</span></label>
+            <input type="email" id="transfer-email" name="email" placeholder="newadmin@example.com" value="{{ transfer_form_data.email|default:'' }}" required>
+            {% if transfer_errors.email %}<p style="color:#dc2626;font-size:.8rem;margin:0;">{{ transfer_errors.email }}</p>{% endif %}
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-field{% if transfer_errors.password %} has-error{% endif %}">
+            <label for="transfer-password">New Password <span class="required-mark">*</span></label>
+            <input type="password" id="transfer-password" name="password" autocomplete="new-password" placeholder="Min 8 chars: A-Z, a-z, 0-9 &amp; symbol" required>
+            {% if transfer_errors.password %}<p style="color:#dc2626;font-size:.8rem;margin:0;">{{ transfer_errors.password }}</p>{% endif %}
+          </div>
+          <div class="form-field{% if transfer_errors.confirm_password %} has-error{% endif %}">
+            <label for="transfer-confirm-password">Confirm Password <span class="required-mark">*</span></label>
+            <input type="password" id="transfer-confirm-password" name="confirm_password" autocomplete="new-password" placeholder="Re-enter new password" required>
+            {% if transfer_errors.confirm_password %}<p style="color:#dc2626;font-size:.8rem;margin:0;">{{ transfer_errors.confirm_password }}</p>{% endif %}
+          </div>
+        </div>
+        <div style="margin-top:4px;display:flex;gap:.5rem;justify-content:flex-end;">
+          <button type="button" id="cancelTransferBtn" class="btn-secondary-app">Cancel</button>
+          <button type="submit" class="btn-primary-app">Complete Transfer</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ===== PREVIOUS ADMINISTRATORS HISTORY ===== -->
+  <section class="table-card" style="margin-top:1.25rem;" aria-label="Previous administrators history">
+    <div class="table-card-header">
+      <div>
+        <h2 class="table-title">Previous Administrators</h2>
+        <span class="toolbar-meta">Deactivated accounts preserved for historical records</span>
+      </div>
+      <span class="toolbar-meta">{{ previous_admins|length }} record{{ previous_admins|length|pluralize }}</span>
+    </div>
+    {% if previous_admins %}
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Full Name</th>
+            <th scope="col">Email</th>
+            <th scope="col">Joined On</th>
+            <th scope="col">Last Login</th>
+            <th scope="col">Deactivated On</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for prev in previous_admins %}
+          <tr>
+            <td>{{ prev.full_name }}</td>
+            <td><span class="id-badge">{{ prev.email|default:prev.username }}</span></td>
+            <td>{{ prev.date_joined|date:"Y-m-d H:i" }}</td>
+            <td>{% if prev.last_login %}{{ prev.last_login|date:"Y-m-d H:i" }}{% else %}—{% endif %}</td>
+            <td>{{ prev.deactivated_at|date:"Y-m-d H:i" }}</td>
+            <td><span class="badge badge-pending">Inactive</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:1.5rem 1rem;">
+      <p class="empty-state-title">No previous administrators recorded.</p>
+    </div>
+    {% endif %}
+  </section>
+
 </div>
+<script>
+(function () {
+  var btn = document.getElementById("toggleTransferBtn");
+  var section = document.getElementById("transferAdminSection");
+  var cancel = document.getElementById("cancelTransferBtn");
+  if (!btn || !section) return;
+  function setOpen(open) {
+    section.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  btn.addEventListener("click", function () { setOpen(section.hidden); });
+  if (cancel) cancel.addEventListener("click", function () { setOpen(false); });
+})();
+</script>
 {% endblock %}
 

@@ -28,9 +28,11 @@ CREATE TABLE IF NOT EXISTS administrator_accounts (
     auth_user_id    INT             NOT NULL,
     full_name       VARCHAR(255)    NOT NULL,
     is_active       TINYINT(1)      NOT NULL DEFAULT 1,
+    active_coop_id  INT UNSIGNED GENERATED ALWAYS AS (IF(is_active = 1, cooperative_id, NULL)) STORED,
     created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_coop       (cooperative_id),
+    INDEX idx_admin_coop     (cooperative_id),
+    UNIQUE KEY uq_active_coop (active_coop_id),
     UNIQUE KEY uq_auth_user  (auth_user_id),
     CONSTRAINT fk_admin_coop FOREIGN KEY (cooperative_id) REFERENCES cooperatives (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -175,6 +177,7 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
     id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     auth_user_id    INT             NOT NULL,
     token_hash      CHAR(64)        NOT NULL,
+    purpose         ENUM('password_reset','admin_transfer') NOT NULL DEFAULT 'password_reset',
     expires_at      DATETIME        NOT NULL,
     used_at         DATETIME        NULL,
     created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,

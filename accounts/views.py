@@ -11,6 +11,7 @@ import hashlib
 import secrets
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import update_last_login
@@ -268,3 +269,157 @@ def reset_password_view(request, token):
     return render(request, "accounts/reset_password.html", {
         "token": token,
     })
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Administrator Handover / Transfer (in-page 6-digit OTP on My Profile)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_TRANSFER_OTP_TTL_MINUTES = 10
+_TRANSFER_OTP_MAX_ATTEMPTS = 5
+
+
+def _hash_transfer_otp(auth_user_id: int, otp: str) -> str:
+    return hashlib.sha256(f"{auth_user_id}:{otp}".encode("utf-8")).hexdigest()
+
+
+def _render_profile_with_transfer(request, admin, errors=None, form_data=None):
+    profile = coredb.get_administrator_profile(request.user.id)
+    if not profile:
+        return redirect("login")
+    return render(request, "dashboard/profile.html", {
+        "page_title": "My Profile",
+        "active_nav": "profile",
+        "admin": admin,
+        "cooperative_name": admin["cooperative_name"],
+        "profile": profile,
+        "previous_admins": coredb.get_previous_administrators(admin["cooperative_id"]),
+        "auth_user": request.user,
+        "transfer_open": True,
+        "transfer_errors": errors or {},
+        "transfer_form_data": form_data or {},
+    })
+
+
+def send_admin_transfer_otp_view(request):
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if request.method != "POST":
+        return redirect("profile")
+
+    admin = coredb.get_admin_by_auth_user(request.user.id)
+    if not admin or not admin["is_active"]:
+        return redirect("login")
+
+    recipient = (request.user.email or request.user.username).strip()
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    otp_hash = _hash_transfer_otp(request.user.id, otp)
+    expires_at = timezone.now() + timedelta(minutes=_TRANSFER_OTP_TTL_MINUTES)
+    coredb.create_password_reset_token(
+        request.user.id, otp_hash, expires_at, purpose="admin_transfer"
+    )
+    request.session["transfer_otp_attempts"] = 0
+    request.session["transfer_open"] = True
+
+    subject = "DairyTrack Administrator Transfer OTP"
+    body = (
+        f"Hello {admin['full_name']},\n\n"
+        f"Your 6-digit OTP to transfer administrator access for {admin['cooperative_name']} is:\n\n"
+        f"    {otp}\n\n"
+        f"This OTP expires in {_TRANSFER_OTP_TTL_MINUTES} minutes and can be used only once.\n"
+        "If you did not request this, ignore this email and your account will remain active."
+    )
+    try:
+        send_mail(
+            subject,
+            body,
+            settings.DEFAULT_FROM_EMAIL,
+            [recipient],
+            fail_silently=False,
+        )
+    except Exception as exc:
+        messages.error(request, f"Could not send OTP email. Check SMTP settings ({exc}).")
+        return redirect("profile")
+
+    messages.success(request, f"6-digit OTP sent to {recipient} (valid for {_TRANSFER_OTP_TTL_MINUTES} minutes).")
+    return redirect("profile")
+
+
+def complete_admin_transfer_view(request):
+    if not request.user.is_authenticated:
+        return redirect("login")
+    if request.method != "POST":
+        return redirect("profile")
+
+    admin = coredb.get_admin_by_auth_user(request.user.id)
+    if not admin or not admin["is_active"]:
+        return redirect("login")
+
+    otp = request.POST.get("otp", "").strip()
+    full_name = request.POST.get("full_name", "").strip()
+    email = request.POST.get("email", "").strip().lower()
+    password = request.POST.get("password", "")
+    confirm_pw = request.POST.get("confirm_password", "")
+
+    errors = {}
+    token_row = None
+    if not otp.isdigit() or len(otp) != 6:
+        errors["otp"] = "Enter the 6-digit OTP sent to your email."
+    else:
+        otp_hash = _hash_transfer_otp(request.user.id, otp)
+        token_row = coredb.get_valid_password_reset_token(otp_hash, purpose="admin_transfer")
+        if not token_row or token_row["auth_user_id"] != request.user.id:
+            attempts = int(request.session.get("transfer_otp_attempts", 0)) + 1
+            request.session["transfer_otp_attempts"] = attempts
+            if attempts >= _TRANSFER_OTP_MAX_ATTEMPTS:
+                coredb.invalidate_admin_transfer_tokens(request.user.id)
+                request.session["transfer_otp_attempts"] = 0
+                errors["otp"] = "Too many invalid attempts. OTP invalidated — please send a new OTP."
+            else:
+                remaining = _TRANSFER_OTP_MAX_ATTEMPTS - attempts
+                errors["otp"] = f"Invalid or expired OTP ({remaining} attempt{'s' if remaining != 1 else ''} left)."
+
+    if not full_name:
+        errors["full_name"] = "Full name is required."
+    if not email:
+        errors["email"] = "Email address is required."
+    elif len(email) > 150:
+        errors["email"] = "Email address must be 150 characters or fewer."
+    else:
+        try:
+            validate_email(email)
+        except ValidationError:
+            errors["email"] = "Please enter a valid email address."
+        else:
+            if coredb.auth_user_exists(email):
+                errors["email"] = "This email is already registered."
+
+    pw_err = get_password_complexity_error(password)
+    if pw_err:
+        errors["password"] = pw_err
+    elif password != confirm_pw:
+        errors["confirm_password"] = "Passwords do not match."
+
+    if errors:
+        return _render_profile_with_transfer(request, admin, errors=errors, form_data=request.POST)
+
+    try:
+        password_hash = make_password(password)
+        coredb.complete_admin_transfer(
+            token_row["id"],
+            request.user.id,
+            full_name,
+            email,
+            password_hash,
+        )
+    except ValueError as exc:
+        return _render_profile_with_transfer(
+            request, admin, errors={"general": str(exc)}, form_data=request.POST
+        )
+
+    logout(request)
+    messages.success(
+        request,
+        f"Administrator transferred! Sign in with the new email ({email}) and password.",
+    )
+    return redirect("login")

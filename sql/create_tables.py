@@ -70,10 +70,12 @@ statements = [
         auth_user_id   INT           NOT NULL,
         full_name      VARCHAR(255)  NOT NULL,
         is_active      TINYINT(1)    NOT NULL DEFAULT 1,
+        active_coop_id INT UNSIGNED GENERATED ALWAYS AS (IF(is_active = 1, cooperative_id, NULL)) STORED,
         created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_coop      (cooperative_id),
-        UNIQUE KEY uq_auth_user (auth_user_id),
+        INDEX idx_admin_coop      (cooperative_id),
+        UNIQUE KEY uq_active_coop (active_coop_id),
+        UNIQUE KEY uq_auth_user   (auth_user_id),
         CONSTRAINT fk_admin_coop FOREIGN KEY (cooperative_id) REFERENCES cooperatives (id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
 
@@ -201,6 +203,7 @@ statements = [
         id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         auth_user_id    INT             NOT NULL,
         token_hash      CHAR(64)        NOT NULL,
+        purpose         ENUM('password_reset','admin_transfer') NOT NULL DEFAULT 'password_reset',
         expires_at      DATETIME        NOT NULL,
         used_at         DATETIME        NULL,
         created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -216,6 +219,56 @@ for ddl in statements:
     tbl = ddl.split('EXISTS')[1].split('(')[0].strip()
     cur.execute(ddl)
     print(f'  OK  {tbl}')
+
+# Idempotent schema upgrades for existing databases (admin handover support)
+cur.execute(
+    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+    "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'administrator_accounts'",
+    [db_name],
+)
+admin_cols = {r[0] for r in cur.fetchall()}
+
+cur.execute(
+    "SELECT DISTINCT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS "
+    "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'administrator_accounts'",
+    [db_name],
+)
+admin_indexes = {r[0] for r in cur.fetchall()}
+
+if 'idx_admin_coop' not in admin_indexes:
+    cur.execute("ALTER TABLE administrator_accounts ADD INDEX idx_admin_coop (cooperative_id)")
+    print('  UPG administrator_accounts.idx_admin_coop added')
+
+if 'uq_coop' in admin_indexes:
+    cur.execute("ALTER TABLE administrator_accounts DROP INDEX uq_coop")
+    print('  UPG administrator_accounts.uq_coop dropped')
+
+if 'active_coop_id' not in admin_cols:
+    cur.execute(
+        "ALTER TABLE administrator_accounts "
+        "ADD COLUMN active_coop_id INT UNSIGNED "
+        "GENERATED ALWAYS AS (IF(is_active = 1, cooperative_id, NULL)) STORED"
+    )
+    print('  UPG administrator_accounts.active_coop_id added')
+
+if 'uq_active_coop' not in admin_indexes:
+    cur.execute("ALTER TABLE administrator_accounts ADD UNIQUE KEY uq_active_coop (active_coop_id)")
+    print('  UPG administrator_accounts.uq_active_coop added')
+
+cur.execute(
+    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+    "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'password_reset_tokens'",
+    [db_name],
+)
+reset_cols = {r[0] for r in cur.fetchall()}
+
+if 'purpose' not in reset_cols:
+    cur.execute(
+        "ALTER TABLE password_reset_tokens "
+        "ADD COLUMN purpose ENUM('password_reset','admin_transfer') NOT NULL DEFAULT 'password_reset' "
+        "AFTER token_hash"
+    )
+    print('  UPG password_reset_tokens.purpose added')
 
 conn.commit()
 

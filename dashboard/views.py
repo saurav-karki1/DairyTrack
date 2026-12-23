@@ -1055,11 +1055,14 @@ def profile_view(request):
     if not profile:
         return redirect("login")
 
+    transfer_open = bool(request.session.pop("transfer_open", False))
     return render(request, "dashboard/profile.html", {
         "page_title": "My Profile",
         "active_nav": "profile",
         "admin": admin,
         "cooperative_name": admin["cooperative_name"],
         "profile": profile,
+        "previous_admins": coredb.get_previous_administrators(coop_id),
         "auth_user": request.user,
+        "transfer_open": transfer_open,
     })
