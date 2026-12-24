@@ -14,7 +14,11 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone
-from core.calculations import allocate_payment_fifo
+from core.calculations import (
+    allocate_payment_fifo,
+    calculate_rate_per_litre,
+    calculate_total_amount,
+)
 
 
 _TRANSIENT_DB_ERR_CODES = {
@@ -411,7 +415,25 @@ def get_farmer(cooperative_id, farmer_id):
         return _fetchone_dict(cur)
 
 
+def farmer_phone_exists(cooperative_id, phone, exclude_farmer_id=None, cur=None):
+    """Return True if another farmer in the same cooperative already uses this phone number."""
+    cleaned = phone.strip()
+    sql = "SELECT 1 FROM farmers WHERE cooperative_id = %s AND phone = %s"
+    params = [cooperative_id, cleaned]
+    if exclude_farmer_id is not None:
+        sql += " AND id != %s"
+        params.append(exclude_farmer_id)
+    sql += " LIMIT 1"
+    if cur is not None:
+        cur.execute(sql, params)
+        return cur.fetchone() is not None
+    with connection.cursor() as local_cur:
+        local_cur.execute(sql, params)
+        return local_cur.fetchone() is not None
+
+
 def create_farmer(cooperative_id, full_name, phone, address, admin_id, max_attempts=5):
+    cleaned_phone = phone.strip()
     for attempt in range(max_attempts):
         try:
             with transaction.atomic():
@@ -421,13 +443,15 @@ def create_farmer(cooperative_id, full_name, phone, address, admin_id, max_attem
                         "SELECT id FROM cooperatives WHERE id = %s FOR UPDATE",
                         [cooperative_id],
                     )
+                    if farmer_phone_exists(cooperative_id, cleaned_phone, cur=cur):
+                        raise ValueError("A farmer with this phone number is already registered.")
                     code = _next_farmer_code(cooperative_id, cur)
                     cur.execute(
                         """
                         INSERT INTO farmers (cooperative_id, farmer_code, full_name, phone, address, created_by)
                         VALUES (%s, %s, %s, %s, %s, %s)
                         """,
-                        [cooperative_id, code, full_name, phone, address, admin_id],
+                        [cooperative_id, code, full_name, cleaned_phone, address, admin_id],
                     )
                     return cur.lastrowid, code
         except IntegrityError as exc:
@@ -444,16 +468,24 @@ def create_farmer(cooperative_id, full_name, phone, address, admin_id, max_attem
 
 
 def update_farmer(cooperative_id, farmer_id, full_name, phone, address):
-    with connection.cursor() as cur:
-        cur.execute(
-            """
-            UPDATE farmers
-            SET full_name = %s, phone = %s, address = %s
-            WHERE cooperative_id = %s AND id = %s
-            """,
-            [full_name, phone, address, cooperative_id, farmer_id],
-        )
-        return cur.rowcount
+    cleaned_phone = phone.strip()
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM cooperatives WHERE id = %s FOR UPDATE",
+                [cooperative_id],
+            )
+            if farmer_phone_exists(cooperative_id, cleaned_phone, exclude_farmer_id=farmer_id, cur=cur):
+                raise ValueError("A farmer with this phone number is already registered.")
+            cur.execute(
+                """
+                UPDATE farmers
+                SET full_name = %s, phone = %s, address = %s
+                WHERE cooperative_id = %s AND id = %s
+                """,
+                [full_name, cleaned_phone, address, cooperative_id, farmer_id],
+            )
+            return cur.rowcount
 
 
 def delete_farmer(cooperative_id, farmer_id):
@@ -582,6 +614,82 @@ def create_quality_test(cooperative_id, farmer_id, tested_at, entry_method,
             [cooperative_id, farmer_id, tested_at, entry_method, fat, snf, clr, admin_id],
         )
         return cur.lastrowid
+
+
+def backfill_unpriced_collections_for_farmer(
+    cooperative_id, farmer_id, quality_test_id, entry_method, fat, snf, clr, active_rate
+):
+    """
+    Fill quality snapshot (and rate/total when an active rate exists) ONLY on
+    earlier unpriced collections for this farmer that have no quality test and
+    no total amount yet. Never overwrites already-priced or paid records.
+    """
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, quantity
+                FROM milk_collections
+                WHERE cooperative_id = %s
+                  AND farmer_id = %s
+                  AND quality_test_id IS NULL
+                  AND total_amount IS NULL
+                FOR UPDATE
+                """,
+                [cooperative_id, farmer_id],
+            )
+            rows = _fetchall_dict(cur)
+            if not rows:
+                return 0
+
+            rate_id = fat_ur = snf_ur = rate_pl = None
+            if active_rate:
+                rate_id = active_rate["id"]
+                fat_ur = Decimal(str(active_rate["fat_unit_rate"]))
+                snf_ur = Decimal(str(active_rate["snf_unit_rate"]))
+                rate_pl = calculate_rate_per_litre(fat, snf, fat_ur, snf_ur)
+
+            updated = 0
+            for row in rows:
+                total_amt = (
+                    calculate_total_amount(rate_pl, row["quantity"])
+                    if rate_pl is not None else None
+                )
+                cur.execute(
+                    """
+                    UPDATE milk_collections
+                    SET quality_test_id = %s,
+                        entry_method    = %s,
+                        applied_fat     = %s,
+                        applied_snf     = %s,
+                        applied_clr     = %s,
+                        rate_id         = %s,
+                        fat_unit_rate   = %s,
+                        snf_unit_rate   = %s,
+                        rate_per_litre  = %s,
+                        total_amount    = %s
+                    WHERE id = %s
+                      AND cooperative_id = %s
+                      AND quality_test_id IS NULL
+                      AND total_amount IS NULL
+                    """,
+                    [
+                        quality_test_id,
+                        entry_method,
+                        fat,
+                        snf,
+                        clr,
+                        rate_id,
+                        fat_ur,
+                        snf_ur,
+                        rate_pl,
+                        total_amt,
+                        row["id"],
+                        cooperative_id,
+                    ],
+                )
+                updated += cur.rowcount
+            return updated
 
 
 def delete_quality_test(cooperative_id, test_id):

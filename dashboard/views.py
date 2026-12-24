@@ -9,11 +9,13 @@ import csv
 import datetime
 import io
 import json
+import re
 import threading
 from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
+from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -208,10 +210,14 @@ def farmer_add(request):
 
     if not full_name or not phone or not address:
         return JsonResponse({"ok": False, "error": "All fields are required."})
+    if not re.fullmatch(r"\d{10}", phone):
+        return JsonResponse({"ok": False, "error": "Phone number must be exactly 10 digits.", "field": "phone"})
 
     try:
         farmer_id, code = coredb.create_farmer(coop_id, full_name, phone, address, admin["id"])
         return JsonResponse({"ok": True, "farmer_id": farmer_id, "farmer_code": code})
+    except ValueError as exc:
+        return JsonResponse({"ok": False, "error": str(exc), "field": "phone"})
     except Exception as exc:
         return JsonResponse({"ok": False, "error": str(exc)})
 
@@ -229,12 +235,16 @@ def farmer_edit(request, farmer_id):
 
     if not full_name or not phone or not address:
         return JsonResponse({"ok": False, "error": "All fields are required."})
+    if not re.fullmatch(r"\d{10}", phone):
+        return JsonResponse({"ok": False, "error": "Phone number must be exactly 10 digits.", "field": "phone"})
 
     try:
         rows = coredb.update_farmer(coop_id, farmer_id, full_name, phone, address)
         if rows == 0:
             return JsonResponse({"ok": False, "error": "Farmer not found."})
         return JsonResponse({"ok": True})
+    except ValueError as exc:
+        return JsonResponse({"ok": False, "error": str(exc), "field": "phone"})
     except Exception as exc:
         return JsonResponse({"ok": False, "error": str(exc)})
 
@@ -556,17 +566,34 @@ def test_add(request):
         else:
             return JsonResponse({"ok": False, "error": "Invalid entry method."})
 
-        test_id = coredb.create_quality_test(
-            cooperative_id=coop_id,
-            farmer_id=farmer_id,
-            tested_at=tested_at,
-            entry_method=entry_method,
-            fat=fat,
-            snf=snf,
-            clr=clr,
-            admin_id=admin["id"],
-        )
-        return JsonResponse({"ok": True, "test_id": test_id, "snf": float(snf)})
+        with transaction.atomic():
+            test_id = coredb.create_quality_test(
+                cooperative_id=coop_id,
+                farmer_id=farmer_id,
+                tested_at=tested_at,
+                entry_method=entry_method,
+                fat=fat,
+                snf=snf,
+                clr=clr,
+                admin_id=admin["id"],
+            )
+            active_rate = coredb.get_active_rate(coop_id)
+            updated_collections = coredb.backfill_unpriced_collections_for_farmer(
+                cooperative_id=coop_id,
+                farmer_id=farmer_id,
+                quality_test_id=test_id,
+                entry_method=entry_method,
+                fat=fat,
+                snf=snf,
+                clr=clr,
+                active_rate=active_rate,
+            )
+        return JsonResponse({
+            "ok": True,
+            "test_id": test_id,
+            "snf": float(snf),
+            "updated_collections": updated_collections,
+        })
     except Exception as exc:
         return JsonResponse({"ok": False, "error": str(exc)})
 

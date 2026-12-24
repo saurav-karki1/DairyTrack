@@ -1231,6 +1231,136 @@ class ConcurrencyAndHardeningTests(TransactionTestCase):
         self.assertEqual(qt_cross.status_code, 400)
         self.assertFalse(qt_cross.json()["ok"])
 
+    def test_quality_test_backfills_only_unpriced_collections(self):
+        fid, _ = coredb.create_farmer(self.coop_id, "Backfill Farmer", "9806666666", "Banepa", self.admin_id)
+        other_fid, _ = coredb.create_farmer(
+            self.other_coop_id, "Other Coop Farmer", "9805555555", "Bhaktapur", self.other_admin_id
+        )
+        today_str = timezone.localdate().isoformat()
+        yesterday_str = (timezone.localdate() - datetime.timedelta(days=1)).isoformat()
+
+        # Set active rate: Fat=8.00, SNF=5.00 => at 4% Fat & 8% SNF => NPR 72.00/L
+        coredb.set_rate(self.coop_id, Decimal("8.00"), Decimal("5.00"), today_str, self.admin_id)
+
+        # 1) Collection recorded BEFORE any quality test -> unpriced (NULL)
+        unpriced_col_id, _ = coredb.create_collection(
+            self.coop_id, fid, today_str, "Morning", Decimal("10.00"),
+            None, "MANUAL", None, None, None, None, None, None, None, None, self.admin_id
+        )
+        # 2) Already-priced collection -> must NOT be overwritten
+        priced_col_id, _ = coredb.create_collection(
+            self.coop_id, fid, yesterday_str, "Morning", Decimal("5.00"),
+            None, "DIRECT_SNF", Decimal("3.50"), Decimal("7.50"), None,
+            None, Decimal("8.00"), Decimal("5.00"), Decimal("65.50"), Decimal("327.50"), self.admin_id
+        )
+        # 3) Other cooperative's unpriced collection -> must NOT be touched (tenant isolation)
+        other_col_id, _ = coredb.create_collection(
+            self.other_coop_id, other_fid, today_str, "Morning", Decimal("8.00"),
+            None, "MANUAL", None, None, None, None, None, None, None, None, self.other_admin_id
+        )
+
+        # Before quality test: only the already-priced collection appears in payment summary
+        before_summary = coredb.get_payment_summary(self.coop_id, yesterday_str, today_str)
+        self.assertEqual(len(before_summary), 1)
+        self.assertEqual(Decimal(str(before_summary[0]["total_payable"])), Decimal("327.50"))
+
+        # Record quality test via endpoint
+        client = Client(HTTP_HOST="127.0.0.1")
+        client.post("/login/", {"username": "conc_admin", "password": "Password123!"})
+        resp = client.post("/fat-snf-test/add/", {
+            "farmer_id": str(fid),
+            "tested_at": f"{today_str}T10:00",
+            "entry_method": "DIRECT_SNF",
+            "fat": "4.00",
+            "snf": "8.00",
+        })
+        data = resp.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["updated_collections"], 1)
+
+        # Unpriced collection is now priced at 72.00/L * 10L = 720.00
+        col_after = coredb.get_collection(self.coop_id, unpriced_col_id)
+        self.assertEqual(col_after["quality_test_id"], data["test_id"])
+        self.assertEqual(Decimal(str(col_after["rate_per_litre"])), Decimal("72.00"))
+        self.assertEqual(Decimal(str(col_after["total_amount"])), Decimal("720.00"))
+
+        # Already-priced collection stayed untouched
+        priced_after = coredb.get_collection(self.coop_id, priced_col_id)
+        self.assertEqual(Decimal(str(priced_after["rate_per_litre"])), Decimal("65.50"))
+        self.assertEqual(Decimal(str(priced_after["total_amount"])), Decimal("327.50"))
+
+        # Other cooperative's unpriced collection stayed NULL
+        other_after = coredb.get_collection(self.other_coop_id, other_col_id)
+        self.assertIsNone(other_after["total_amount"])
+
+        # Payment summary now includes both collections: 327.50 + 720.00 = 1047.50
+        after_summary = coredb.get_payment_summary(self.coop_id, yesterday_str, today_str)
+        self.assertEqual(Decimal(str(after_summary[0]["total_payable"])), Decimal("1047.50"))
+
+    def test_farmer_phone_unique_per_cooperative(self):
+        client = Client(HTTP_HOST="127.0.0.1")
+        client.post("/login/", {"username": "conc_admin", "password": "Password123!"})
+
+        # Non-10-digit phone numbers -> blocked on add and edit
+        for bad_phone in ("984346784", "98434678455", "+9779843467845", "98434abc45"):
+            rb = client.post("/farmers/add/", {
+                "full_name": "Bad Phone",
+                "phone": bad_phone,
+                "address": "Banepa",
+            }).json()
+            self.assertFalse(rb["ok"])
+            self.assertIn("10 digits", rb["error"])
+
+        # First farmer succeeds
+        r1 = client.post("/farmers/add/", {
+            "full_name": "Saurav",
+            "phone": "9843467845",
+            "address": "Mahendra Highway",
+        }).json()
+        self.assertTrue(r1["ok"])
+        f1_id = r1["farmer_id"]
+
+        # Same name + same address + SAME phone in same coop -> blocked
+        r_dup = client.post("/farmers/add/", {
+            "full_name": "Saurav",
+            "phone": "9843467845",
+            "address": "Mahendra Highway",
+        }).json()
+        self.assertFalse(r_dup["ok"])
+        self.assertIn("phone number", r_dup["error"].lower())
+
+        # Same name + same address + DIFFERENT phone -> allowed
+        r2 = client.post("/farmers/add/", {
+            "full_name": "Saurav",
+            "phone": "9843467846",
+            "address": "Mahendra Highway",
+        }).json()
+        self.assertTrue(r2["ok"])
+        f2_id = r2["farmer_id"]
+
+        # Editing f2 to use f1's phone -> blocked
+        r_edit_dup = client.post(f"/farmers/{f2_id}/edit/", {
+            "full_name": "Saurav",
+            "phone": "9843467845",
+            "address": "Mahendra Highway",
+        }).json()
+        self.assertFalse(r_edit_dup["ok"])
+        self.assertIn("phone number", r_edit_dup["error"].lower())
+
+        # Editing f1 while keeping its own phone -> allowed
+        r_edit_same = client.post(f"/farmers/{f1_id}/edit/", {
+            "full_name": "Saurav Karki",
+            "phone": "9843467845",
+            "address": "Mahendra Highway",
+        }).json()
+        self.assertTrue(r_edit_same["ok"])
+
+        # Same phone in a DIFFERENT cooperative -> allowed (tenant isolation)
+        other_fid, _ = coredb.create_farmer(
+            self.other_coop_id, "Saurav", "9843467845", "Mahendra Highway", self.other_admin_id
+        )
+        self.assertIsNotNone(other_fid)
+
 
 
 

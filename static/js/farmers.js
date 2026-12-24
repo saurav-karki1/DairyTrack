@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  var PHONE_REGEX = /^[+]?[0-9\s()-]{7,20}$/;
+  var PHONE_REGEX = /^\d{10}$/;
 
   // -------------------------------------------------------------------------
   // STATE
@@ -117,9 +117,7 @@
   }
 
   function isValidPhone(value) {
-    if (!PHONE_REGEX.test(value)) return false;
-    var digits = value.replace(/\D/g, '');
-    return digits.length >= 7 && digits.length <= 15;
+    return PHONE_REGEX.test(value);
   }
 
   function showFeedback(message) {
@@ -487,7 +485,7 @@
         setFieldError(phoneInput, 'Phone number is required.');
         firstInvalid = firstInvalid || phoneInput;
       } else if (!isValidPhone(phone)) {
-        setFieldError(phoneInput, 'Enter a valid phone number (7 to 15 digits).');
+        setFieldError(phoneInput, 'Phone number must be exactly 10 digits.');
         firstInvalid = firstInvalid || phoneInput;
       } else {
         setFieldError(phoneInput, '');
